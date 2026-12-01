@@ -12,14 +12,16 @@ Apenas lojas Nuvemshop (`shop_domain = nuvemshop/{storeId}`, `platform = nuvemsh
 
 ## 2. Produtos e preços no Stripe
 
-Os valores seguem a **landing omafit-widget** (`Pricing.tsx`), em **USD**:
+Os valores seguem o app Shopify (`app/billing-plans.server.js`), em **USD**:
 
-| Plano | Mensalidade | Try-ons incluídos | Extra / sessão | Variável Railway |
-|-------|-------------|-------------------|----------------|------------------|
-| On-Demand | US$ 0 | 50 grátis | US$ 0,18 | `STRIPE_PRICE_ONDEMAND` |
-| Growth | US$ 89 | 700/mês | US$ 0,12 | `STRIPE_PRICE_GROWTH` |
-| Pro | US$ 300 | 3.000/mês | US$ 0,08 | `STRIPE_PRICE_PRO` |
-| Enterprise | US$ 600 | Ilimitado | — | `STRIPE_PRICE_ENTERPRISE` |
+| Plano | Mensalidade | Anual | Try-ons incluídos | Extra / sessão | Variável Railway |
+|-------|-------------|-------|-------------------|----------------|------------------|
+| Growth | US$ 99 | US$ 999 | 1.000/mês | US$ 0,12 | `STRIPE_PRICE_GROWTH` |
+| Pro | US$ 399 | US$ 3.990 | 5.000/mês | US$ 0,08 | `STRIPE_PRICE_PRO` |
+| Scale | US$ 999 | US$ 9.990 | 15.000/mês | US$ 0,04 | `STRIPE_PRICE_SCALE` |
+| Enterprise | US$ 2.499 | US$ 24.900 | Ilimitado | — | `STRIPE_PRICE_ENTERPRISE` |
+
+Growth, Pro e Scale têm 14 dias de teste no Checkout. On-demand (50 sessões, US$ 0,18 extra) continua só para lojas que já estão nele e não entra no catálogo novo.
 
 ### Criar automaticamente no Stripe
 

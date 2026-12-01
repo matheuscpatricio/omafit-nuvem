@@ -1,4 +1,4 @@
-export type OmafitPlanId = "ondemand" | "growth" | "pro" | "enterprise";
+export type OmafitPlanId = "ondemand" | "growth" | "pro" | "scale" | "enterprise";
 
 export type OmafitPlanDefinition = {
 	id: OmafitPlanId;
@@ -10,6 +10,7 @@ export type OmafitPlanDefinition = {
 	annualDiscountUsd?: number;
 	imagesIncluded: number;
 	unlimitedTryOn?: boolean;
+	trialDays?: number;
 	pricePerExtraImage: number;
 	currency: string;
 	featureKeys?: string[];

@@ -1056,6 +1056,11 @@ function BillingSection({
 									? formatMoney(plan.monthlyPrice, plan.currency)
 									: t("billing.free")}
 						</div>
+						{plan.trialDays ? (
+							<div style={subtleTextStyle}>
+								{t("billing.trialDays", { days: plan.trialDays })}
+							</div>
+						) : null}
 						{plan.annualPriceUsd ? (
 							<div style={subtleTextStyle}>
 								{t("billing.annualPrice")}: ${plan.annualPriceUsd.toLocaleString("en-US")}

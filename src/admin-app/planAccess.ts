@@ -3,7 +3,7 @@ import {
 	isWhatsappPilotRestrictionActive,
 } from "../../lib/whatsapp-pilot-access.js";
 
-const GROWTH_PLUS_PLANS = new Set(["growth", "pro", "professional", "enterprise"]);
+const GROWTH_PLUS_PLANS = new Set(["growth", "pro", "professional", "scale", "enterprise"]);
 
 export function hasGrowthPlusPlan(plan: string | null | undefined): boolean {
 	return GROWTH_PLUS_PLANS.has(String(plan || "").trim().toLowerCase());

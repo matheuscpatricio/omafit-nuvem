@@ -14,38 +14,34 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = join(__dirname, "..");
 
-/** Espelha fallbackPlans em omafit-widget/src/components/landing/Pricing.tsx */
+/** Espelha app/billing-plans.server.js do app Shopify (Growth / Pro / Scale / Enterprise). */
 const CATALOG = [
-	{
-		planId: "ondemand",
-		name: "Omafit On-Demand",
-		description:
-			"Instalação grátis. 50 sessões de try-on incluídas. US$ 0,18 por sessão extra. 5 acessórios AR.",
-		monthlyUsd: 0,
-		envKey: "STRIPE_PRICE_ONDEMAND",
-	},
 	{
 		planId: "growth",
 		name: "Omafit Growth",
-		description:
-			"US$ 89/mês · 700 imagens de try-on · 20 acessórios AR. Imagens extras a US$ 0,12.",
-		monthlyUsd: 89,
+		description: "US$ 99/mês · 1.000 sessões de try-on · extras a US$ 0,12. Teste de 14 dias.",
+		monthlyUsd: 99,
 		envKey: "STRIPE_PRICE_GROWTH",
 	},
 	{
 		planId: "pro",
 		name: "Omafit Pro",
-		description:
-			"US$ 300/mês · 3.000 imagens de try-on · 100 acessórios AR. Imagens extras a US$ 0,08.",
-		monthlyUsd: 300,
+		description: "US$ 399/mês · 5.000 sessões de try-on · extras a US$ 0,08. Teste de 14 dias.",
+		monthlyUsd: 399,
 		envKey: "STRIPE_PRICE_PRO",
+	},
+	{
+		planId: "scale",
+		name: "Omafit Scale",
+		description: "US$ 999/mês · 15.000 sessões de try-on · extras a US$ 0,04. Teste de 14 dias.",
+		monthlyUsd: 999,
+		envKey: "STRIPE_PRICE_SCALE",
 	},
 	{
 		planId: "enterprise",
 		name: "Omafit Enterprise",
-		description:
-			"US$ 600/mês · imagens de try-on ilimitadas · acessórios AR ilimitados.",
-		monthlyUsd: 600,
+		description: "US$ 2.499/mês · sessões de try-on ilimitadas.",
+		monthlyUsd: 2499,
 		envKey: "STRIPE_PRICE_ENTERPRISE",
 	},
 ];
