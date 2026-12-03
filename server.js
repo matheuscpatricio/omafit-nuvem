@@ -20,6 +20,11 @@ import { reactivateWidgetKeyForShop } from "./lib/widget-keys.js";
 import { listStoreProducts, getProductByHandle, getProductCategoryRefsByHandle } from "./lib/nuvemshop-products.js";
 import { expandExcludedCategorySet } from "./lib/category-exclusion.js";
 import {
+	getPlanCatalogForStore,
+	getPlanDefinition as resolvePlanDefinition,
+	normalizePlanId,
+} from "./lib/billing-plans.js";
+import {
 	verifyCatalogSearchSignature,
 	verifyProductByHandleSignature,
 	verifySuggestionEventSignature,
@@ -952,83 +957,12 @@ function convertUsdToBrl(value, rate = usdBrlRateCache.value) {
 	return Number((Number(value || 0) * Number(rate || 1)).toFixed(2));
 }
 
-function normalizePlanId(planId) {
-	const normalized = String(planId || "ondemand").toLowerCase();
-	if (normalized.includes("ondemand") || normalized.includes("on-demand")) return "ondemand";
-	if (normalized.includes("enterprise")) return "enterprise";
-	if (normalized.includes("professional") || normalized === "pro") return "pro";
-	if (normalized.includes("growth")) return "growth";
-	if (["basic", "starter", "free"].includes(normalized)) return "ondemand";
-	return normalized;
-}
-
-function getPlanCatalog() {
-	const rate = usdBrlRateCache.value;
-	return [
-		{
-			id: "ondemand",
-			name: "On demand",
-			description:
-				"50 sessoes de try-on gratis na criacao da conta. Depois, cobranca por uso em real por sessao excedente.",
-			monthlyPrice: 0,
-			imagesIncluded: 50,
-			pricePerExtraImage: convertUsdToBrl(0.18, rate),
-			currency: "BRL",
-			usdPricePerExtraImage: 0.18,
-			monthlyPriceUsd: 0,
-		},
-		{
-			id: "growth",
-			name: "Growth",
-			description:
-				"Mensalidade intermediaria com 700 sessoes incluidas, consultor stylist e layout hero no provador.",
-			monthlyPrice: convertUsdToBrl(89, rate),
-			imagesIncluded: 700,
-			pricePerExtraImage: convertUsdToBrl(0.12, rate),
-			currency: "BRL",
-			usdPricePerExtraImage: 0.12,
-			monthlyPriceUsd: 89,
-		},
-		{
-			id: "pro",
-			name: "Pro",
-			description:
-				"Mensalidade em real com 3.000 sessoes de try-on incluidas. Excedente cobrado por uso em real.",
-			monthlyPrice: convertUsdToBrl(300, rate),
-			imagesIncluded: 3000,
-			pricePerExtraImage: convertUsdToBrl(0.08, rate),
-			currency: "BRL",
-			usdPricePerExtraImage: 0.08,
-			monthlyPriceUsd: 300,
-		},
-		{
-			id: "enterprise",
-			name: "Enterprise",
-			description:
-				"Sessoes de try-on ilimitadas, AR ilimitado e personalizacao total para alto volume.",
-			monthlyPrice: convertUsdToBrl(600, rate),
-			monthlyPriceUsd: 600,
-			annualPriceUsd: 6000,
-			annualDiscountUsd: 1200,
-			imagesIncluded: 2_000_000,
-			unlimitedTryOn: true,
-			pricePerExtraImage: 0,
-			currency: "BRL",
-			usdPricePerExtraImage: 0,
-			featureKeys: [
-				"billing.enterpriseFeatureTryOn",
-				"billing.enterpriseFeatureAr",
-				"billing.enterpriseFeatureMeasurements",
-				"billing.enterpriseFeatureSupport",
-				"billing.enterpriseFeatureCustom",
-			],
-		},
-	];
+function getPlanCatalog(currentPlanId = "ondemand") {
+	return getPlanCatalogForStore(currentPlanId, usdBrlRateCache.value);
 }
 
 function getPlanDefinition(planId) {
-	const normalized = normalizePlanId(planId);
-	return getPlanCatalog().find((plan) => plan.id === normalized) || getPlanCatalog()[0];
+	return resolvePlanDefinition(planId, usdBrlRateCache.value);
 }
 
 async function nuvemshopPartnerActionRequest(path, options = {}) {
@@ -2458,7 +2392,7 @@ async function getBillingSummary(storeId, storeUrl = "") {
 				price_per_extra_image: planDef.pricePerExtraImage,
 				currency: planDef.currency,
 			}),
-			plans: getPlanCatalog(),
+			plans: getPlanCatalog("ondemand"),
 			stripe: buildStripeBillingSummary(null),
 		};
 	}
@@ -2466,7 +2400,7 @@ async function getBillingSummary(storeId, storeUrl = "") {
 		plan: normalizePlanId(shopRecord.plan || "ondemand"),
 		billingStatus: String(shopRecord.billing_status || "active").toLowerCase(),
 		usage: toUsageSummary(shopRecord),
-		plans: getPlanCatalog(),
+		plans: getPlanCatalog(shopRecord.plan || "ondemand"),
 		stripe: buildStripeBillingSummary(shopRecord),
 	};
 }
@@ -3613,8 +3547,7 @@ async function getAnalyticsSummary(storeId, storeUrl = "", days = 30) {
 	const recommendationCoveragePercent =
 		totalSessions > 0 ? (sessionsWithRecommendation / totalSessions) * 100 : null;
 	const usage = shopRecord ? toUsageSummary(shopRecord) : toUsageSummary({ plan: "ondemand" });
-	const planCostMap = { ondemand: 0, starter: 0, basic: 0, growth: 300, pro: 300 };
-	const planCost = planCostMap[String(usage?.plan || "").toLowerCase()] || 0;
+	const planCost = Number(getPlanDefinition(usage?.plan || "ondemand").monthlyPrice || 0);
 	const extraCost = Number(usage?.extraCost || 0) || 0;
 	const estimatedCost = planCost + extraCost;
 	const estimatedRoiPercent =
@@ -3716,7 +3649,7 @@ function buildAdminContext(storeContext, session, storeRecord) {
 			plan: String(storeRecord?.plan || "ondemand").toLowerCase(),
 			mode: String(storeRecord?.billing_mode || getBillingMode()),
 			usage: billing,
-			plans: getPlanCatalog(),
+			plans: getPlanCatalog(storeRecord?.plan || "ondemand"),
 			stripe: buildStripeBillingSummary(storeRecord),
 			whatsapp_marketing_enabled: resolveWhatsappMarketingEnabled(
 				storeRecord,
@@ -4612,7 +4545,7 @@ async function handleApi(req, res, reqUrl) {
 				plan: "ondemand",
 				billingStatus: "inactive",
 				usage: toUsageSummary({ plan: "ondemand" }),
-				plans: getPlanCatalog(),
+				plans: getPlanCatalog("ondemand"),
 			});
 			return true;
 		}

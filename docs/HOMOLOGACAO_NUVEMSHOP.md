@@ -159,7 +159,7 @@ flowchart TB
 2. Abrir admin Omafit → Dashboard → **Sincronizar loja**.
 3. Aba **Widget**: ativar, escolher posição e texto do CTA.
 4. Aba **Tabelas**: mostrar tabela de medidas.
-5. Aba **Plano**: assinar Growth (redirect Stripe) ou On-Demand.
+5. Aba **Plano**: assinar Growth (redirect Stripe, 14 dias de teste).
 6. Abrir PDP no tema Morelia → clicar **Assistente inteligente**.
 7. Usar provador / tamanho recomendado → adicionar ao carrinho.
 8. (Opcional) Analytics e Try On Marketing.
@@ -179,7 +179,7 @@ Provador virtual e recomendação de tamanho na página do produto, reduzindo de
 Não. Instale o app, configure widget e tabelas de medidas no painel Omafit.
 
 **Como é a cobrança?**  
-Modelo freemium: plano On-Demand gratuito com sessões incluídas; planos pagos (Growth, Pro) via Stripe no painel do app.
+Os mesmos planos da Shopify: Growth (US$ 99), Pro (US$ 399), Scale (US$ 999) e Enterprise (US$ 2.499), via Stripe no painel do app. Growth, Pro e Scale têm 14 dias de teste.
 
 **Quais temas são suportados na vitrine?**  
 NubeSDK em qualquer tema que envie o nome, incluindo **Morelia** (loja demo). O script legado só cobre o caso em que a API desliga o SDK.

@@ -68,14 +68,15 @@ App Nuvemshop **23607**. Campos que o código e a documentação deste repositó
 
 ### 2.1. Qual a tabela de preços/precificação do aplicativo? Quais os tipos de planos disponíveis? Quais tarifas são cobradas?
 
-Não há landing de preços neste repositório. Os planos estão em `getPlanCatalog()` (`server.js`). A mensalidade em BRL é o valor em USD vezes `USD_TO_BRL_RATE` (fallback do código: 5,7). O valor cobrado na loja pode mudar se a variável ou a cotação forem outras. Não há taxa de instalação no código.
+Os planos vendidos são os mesmos do app Shopify (`lib/billing-plans.js`). A mensalidade em BRL é o valor em USD vezes `USD_TO_BRL_RATE` (fallback do código: 5,7). Não há taxa de instalação no código.
 
-| Plano | Mensalidade (USD no código) | Sessões de try-on incluídas | Excedente (USD por sessão, no código) |
-|-------|-----------------------------|-----------------------------|----------------------------------------|
-| On demand | 0 | 50 na criação da conta; depois cobrança por uso | 0,18 |
-| Growth | 89 | 700 por mês. Inclui consultor stylist e layout hero | 0,12 |
-| Pro | 300 | 3.000 por mês | 0,08 |
-| Enterprise | 600 (anual no código: 6.000 USD, desconto anual citado de 1.200 USD) | código marca 2.000.000 e `unlimitedTryOn: true` | 0 |
+| Plano | Mensalidade (USD) | Anual (USD) | Sessões de try-on incluídas | Excedente (USD por sessão) | Teste |
+|-------|-------------------|-------------|-----------------------------|----------------------------|-------|
+| Growth | 99 | 999 | 1.000 por mês | 0,12 | 14 dias |
+| Pro | 399 | 3.990 | 5.000 por mês | 0,08 | 14 dias |
+| Scale | 999 | 9.990 | 15.000 por mês | 0,04 | 14 dias |
+| Enterprise | 2.499 | 24.900 | ilimitado (`imagesIncluded` 2.000.000) | 0 | não |
+| On demand (legado, não vendido) | 0 | — | 50 na criação da conta | 0,18 | não |
 
 Cobrança do lojista: modo `self` (Stripe no admin do app, aba Plano). O portal está documentado como Grátis + vendas no aplicativo. Cancelar: desinstalar o app na Nuvemshop ou cancelar a assinatura no Stripe.
 
@@ -87,7 +88,7 @@ Link público de preços: `[PREENCHER]`.
 
 ### 2.3. O aplicativo possui dias de trial? Se sim, quantos?
 
-- Não há trial por dias no código. O plano On demand inclui 50 sessões sem mensalidade.
+- Growth, Pro e Scale têm 14 dias de teste no Checkout Stripe. Enterprise não tem teste. On demand não é teste: são 50 sessões incluídas, só para lojas que já estão nesse plano.
 
 ### 2.4. O aplicativo possui taxa de setup? Se sim, qual o valor?
 

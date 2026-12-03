@@ -87,12 +87,13 @@ Se no Portal voce escolheu **Gratis** com **Possui vendas no aplicativo**, o bil
 
 ### Planos no admin Omafit
 
-| Plano | external_reference | Mensalidade (USD base) |
+| Plano | external_reference | Mensalidade (USD, igual à Shopify) |
 |-------|-------------------|------------------------|
-| On demand | `omafit-ondemand-brl` | $0 + uso |
-| Growth | `omafit-growth-brl` | $89 |
-| Pro | `omafit-pro-brl` | $300 |
-| Enterprise | `omafit-enterprise-brl` | $600 |
+| Growth | `omafit-growth-brl` | $99 (1.000 sessões, extra $0,12, 14 dias de teste) |
+| Pro | `omafit-pro-brl` | $399 (5.000 sessões, extra $0,08, 14 dias de teste) |
+| Scale | `omafit-scale-brl` | $999 (15.000 sessões, extra $0,04, 14 dias de teste) |
+| Enterprise | `omafit-enterprise-brl` | $2.499 (ilimitado) |
+| On demand (legado) | `omafit-ondemand-brl` | $0 + uso, só lojas já nesse plano |
 
 Precos em BRL sao calculados com `USD_TO_BRL_RATE`.
 
