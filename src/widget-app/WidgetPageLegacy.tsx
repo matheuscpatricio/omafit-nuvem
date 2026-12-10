@@ -22,6 +22,7 @@ import {
 import { useMediaPipePose } from "./useMediaPipePose";
 import { OMAFIT_WIDGET_FONT_FALLBACK, sanitizeFontFamilyForCss } from "../shared/storeFont";
 import { isFootwearSizeChart } from "../shared/sizeChartFootwear";
+import { assessAgeGate } from "../measurement/ageGate";
 
 type Step = "info" | "calculator" | "photo" | "confirm" | "processing" | "result";
 
@@ -55,6 +56,7 @@ type SizeData = {
 	fit: number;
 	bodyTypeIndex: number;
 	fitIndex: number;
+	ageYears?: number;
 };
 
 type ParsedParams = {
@@ -502,11 +504,15 @@ export function WidgetPage() {
 	const [gender, setGender] = useState<"male" | "female">("female");
 	const [height, setHeight] = useState("");
 	const [weight, setWeight] = useState("");
+	const [age, setAge] = useState("");
+	const [confirmedAdult, setConfirmedAdult] = useState(false);
 	const [bodyTypeIndex, setBodyTypeIndex] = useState<number | null>(null);
 	const [fitIndex, setFitIndex] = useState(1);
 	const [photoFile, setPhotoFile] = useState<File | null>(null);
 	const [photoPreview, setPhotoPreview] = useState("");
 	const [recommendedSize, setRecommendedSize] = useState("");
+	const [sizeAdvice, setSizeAdvice] = useState("");
+	const [recommendationMode, setRecommendationMode] = useState("");
 	const [resultImage, setResultImage] = useState("");
 	const [finalBodyMeasurements, setFinalBodyMeasurements] =
 		useState<SizeCalculatorMeasurements | null>(null);
@@ -649,12 +655,23 @@ export function WidgetPage() {
 		}
 		const parsedHeight = Number(height);
 		const parsedWeight = Number(weight);
-		if (parsedHeight < 100 || parsedHeight > 250) {
-			setError(t("invalidHeight"));
-			return null;
-		}
-		if (parsedWeight < 30 || parsedWeight > 300) {
-			setError(t("invalidWeight"));
+		const ageYears = age.trim() ? Number(age) : null;
+		const gate = assessAgeGate({
+			heightCm: parsedHeight,
+			weightKg: parsedWeight,
+			ageYears: Number.isFinite(ageYears) ? ageYears : null,
+			confirmedAdult: confirmedAdult || (typeof ageYears === "number" && ageYears >= 18),
+		});
+		if (!gate.ok) {
+			const messageKey =
+				gate.reason === "underage"
+					? "underageMessage"
+					: gate.reason === "child_like"
+						? "childLikeMessage"
+						: gate.reason === "confirm_adult"
+							? "confirmAdultMessage"
+							: "invalidBodyMessage";
+			setError(t(messageKey));
 			return null;
 		}
 		const bodyTypes = BODY_TYPES[gender];
@@ -666,6 +683,7 @@ export function WidgetPage() {
 			bodyType: bodyTypes[bodyTypeIndex].factor,
 			fitIndex,
 			fit: FIT_OPTIONS[fitIndex].factor,
+			ageYears: typeof ageYears === "number" ? ageYears : undefined,
 		} satisfies SizeData;
 	}
 
@@ -709,17 +727,20 @@ export function WidgetPage() {
 				bodyTypeIndex: sizeData.bodyTypeIndex,
 				fitIndex: sizeData.fitIndex,
 				gender: sizeData.gender,
+				ageYears: sizeData.ageYears,
 				chest: rawMeasurements?.chestCircumference,
 				waist: rawMeasurements?.waistCircumference,
 				hip: rawMeasurements?.hipCircumference,
 				shoulder: rawMeasurements?.shoulderWidth,
 				legLength: rawMeasurements?.legLength,
+				photo_used: Boolean(rawMeasurements?.chestCircumference),
 			},
 			tryOnChart,
 			{
 				collectionType: selectedChart.collection_type,
 				collectionElasticity: selectedChart.collection_elasticity,
 				measurementWeights: getDefaultMeasurementWeights(selectedChart.collection_type),
+				locale: language,
 			},
 		);
 	}
@@ -815,6 +836,10 @@ export function WidgetPage() {
 
 			let provisionalSize = recommendedSize;
 			const recommendation = getRecommendation(detectedMeasurements);
+			if (recommendation) {
+				setSizeAdvice(recommendation.recommendation.fullText);
+				setRecommendationMode(recommendation.recommendation.mode);
+			}
 			if (recommendation?.size) {
 				provisionalSize = recommendation.size;
 				setRecommendedSize(recommendation.size);
@@ -865,6 +890,10 @@ export function WidgetPage() {
 
 			if (result.body_measurements) {
 				const responseRecommendation = getRecommendation(result.body_measurements);
+				if (responseRecommendation) {
+					setSizeAdvice(responseRecommendation.recommendation.fullText);
+					setRecommendationMode(responseRecommendation.recommendation.mode);
+				}
 				if (responseRecommendation?.size) {
 					setRecommendedSize(responseRecommendation.size);
 					setFinalBodyMeasurements(
@@ -928,7 +957,9 @@ export function WidgetPage() {
 					genero: sizeData.gender || "unisex",
 					elasticidade: selectedChart?.collection_elasticity || "light_flex",
 					categoria: selectedChart?.collection_type || "upper",
-					tamanho_calculado_algoritmo: recommendedSize || "M",
+					tamanho_calculado_algoritmo: recommendationMode === "single" ? recommendedSize : "",
+					recommendation_mode: recommendationMode || undefined,
+					recommendation_text: sizeAdvice || undefined,
 					intencao_usuario:
 						intention === "custom_message" ? "custom_message" : "induzir_adicionar_carrinho",
 					custom_message: customMessage,
@@ -1015,11 +1046,12 @@ export function WidgetPage() {
 					name: params.productName,
 				},
 				selection: {
-					recommended_size: recommendedSize || null,
-					recommended_size_label: recommendedSize || null,
+					recommended_size: recommendationMode === "single" ? recommendedSize || null : null,
+					recommended_size_label: recommendationMode === "single" ? recommendedSize || null : null,
 					variant_option_name: "Tamanho",
-					selected_options: recommendedSize ? { Tamanho: recommendedSize } : {},
-					selected_variant_id: params.variantId || null,
+					selected_options:
+						recommendationMode === "single" && recommendedSize ? { Tamanho: recommendedSize } : {},
+					selected_variant_id: recommendationMode === "single" ? params.variantId || null : null,
 				},
 				quantity: 1,
 				shop_domain: params.storeDomain,
@@ -1049,6 +1081,10 @@ export function WidgetPage() {
 		setPhotoPreview("");
 		setSizeData(null);
 		setRecommendedSize("");
+		setSizeAdvice("");
+		setRecommendationMode("");
+		setAge("");
+		setConfirmedAdult(false);
 		setFinalBodyMeasurements(null);
 		setResultImage("");
 		setAddToCartFeedback("");
@@ -1123,6 +1159,11 @@ export function WidgetPage() {
 							</div>
 						</div>
 
+						{sizeAdvice ? (
+							<div className="rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm leading-relaxed text-gray-800">
+								{sizeAdvice}
+							</div>
+						) : null}
 						{chatMessages.map((message, index) => (
 							<div
 								key={`${message.timestamp}-${index}`}
@@ -1351,6 +1392,31 @@ export function WidgetPage() {
 															className="w-full px-3 py-2 border border-gray-300 rounded-lg transition-all"
 														/>
 													</div>
+													</div>
+
+												<div>
+													<label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="omafit-legacy-age">
+														{t("ageLabel")}
+													</label>
+													<input
+														id="omafit-legacy-age"
+														type="number"
+														min={18}
+														max={100}
+														value={age}
+														onChange={(event) => setAge(event.target.value)}
+														placeholder={t("agePlaceholder")}
+														className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+													/>
+													<label className="mt-3 flex items-start gap-2 text-sm text-gray-700">
+														<input
+															type="checkbox"
+															checked={confirmedAdult}
+															onChange={(event) => setConfirmedAdult(event.target.checked)}
+															className="mt-1"
+														/>
+														<span>{t("confirmAdult")}</span>
+													</label>
 												</div>
 
 												<div>

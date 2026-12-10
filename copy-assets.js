@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, writeFileSync, existsSync } from "fs";
+import { copyFileSync, cpSync, mkdirSync, writeFileSync, existsSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -19,6 +19,10 @@ copyFileSync(join(distDir, "storefront-legacy-footwear.min.js"), join(assetsDir,
 const loaderSource = join(__dirname, "public", "storefront-legacy-loader.min.js");
 if (existsSync(loaderSource)) {
 	copyFileSync(loaderSource, join(distDir, "storefront-legacy-loader.min.js"));
+}
+const modelsSource = join(__dirname, "public", "models");
+if (existsSync(modelsSource)) {
+	cpSync(modelsSource, join(distDir, "models"), { recursive: true });
 }
 
 mkdirSync(distDir, { recursive: true });
