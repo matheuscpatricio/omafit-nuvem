@@ -449,13 +449,18 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 		setError("");
 		try {
 			const image = await loadImage(preview);
+			const sourceWidth = image.naturalWidth || image.width;
+			const sourceHeight = image.naturalHeight || image.height;
+			const scale = Math.min(1, 640 / Math.max(sourceWidth, sourceHeight, 1));
+			const width = Math.max(1, Math.round(sourceWidth * scale));
+			const height = Math.max(1, Math.round(sourceHeight * scale));
 			const canvas = document.createElement("canvas");
-			canvas.width = image.naturalWidth || image.width;
-			canvas.height = image.naturalHeight || image.height;
+			canvas.width = width;
+			canvas.height = height;
 			const context = canvas.getContext("2d");
 			if (!context) throw new Error("canvas");
-			context.drawImage(image, 0, 0);
-			const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+			context.drawImage(image, 0, 0, width, height);
+			const pixels = context.getImageData(0, 0, width, height);
 			const measured = measureFootLength(pixels as ImagePixels);
 			if (!measured.ok) {
 				setNeedsManualFoot(true);
