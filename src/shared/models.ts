@@ -66,6 +66,20 @@ export type OmafitAdminContext = {
 		stripe?: OmafitStripeBillingSummary;
 		whatsapp_marketing_enabled?: boolean;
 	};
+	privacy?: {
+		dataRequests: Array<{
+			requestId: string;
+			customerId: string;
+			createdAt: string | null;
+			sessions: Array<{ recommended_size?: string | null; created_at?: string | null }>;
+			measurements: Array<{
+				height?: number | null;
+				weight?: number | null;
+				gender?: string | null;
+				created_at?: string | null;
+			}>;
+		}>;
+	};
 };
 
 export type OmafitWidgetConfig = {

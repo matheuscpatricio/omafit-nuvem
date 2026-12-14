@@ -34,6 +34,8 @@ const translations: Record<LocaleKey, Dictionary> = {
 		"dashboard.subtitle": "Visão geral da operação Omafit na sua loja Nuvemshop.",
 		"dashboard.syncHint":
 			"Use a sincronização para atualizar os dados da loja e manter suas informações em dia.",
+		"dashboard.privacyDataRequest":
+			"A Nuvemshop pediu os dados de um cliente. {count} pedido(s) desta loja estão registrados abaixo.",
 		"dashboard.syncStore": "Sincronizar loja",
 		"dashboard.syncSuccess": "Loja sincronizada com sucesso.",
 		"dashboard.webhookSyncTitle": "Status dos webhooks",
@@ -375,6 +377,8 @@ const translations: Record<LocaleKey, Dictionary> = {
 		"dashboard.title": "Omafit control center",
 		"dashboard.subtitle": "Operational overview for Omafit on your Nuvemshop store.",
 		"dashboard.syncHint": "Use sync to refresh store info, webhooks and commercial data.",
+		"dashboard.privacyDataRequest":
+			"Nuvemshop asked for a customer's data. {count} request(s) for this store are listed below.",
 		"dashboard.syncStore": "Sync store",
 		"dashboard.syncSuccess": "Store synced successfully.",
 		"dashboard.webhookSyncTitle": "Webhook status",
@@ -705,6 +709,8 @@ const translations: Record<LocaleKey, Dictionary> = {
 		"dashboard.title": "Centro Omafit",
 		"dashboard.subtitle": "Vista general de la operacion Omafit en Nuvemshop.",
 		"dashboard.syncHint": "Usa la sincronizacion para actualizar tienda, webhooks y datos comerciales.",
+		"dashboard.privacyDataRequest":
+			"Nuvemshop pidió los datos de un cliente. {count} pedido(s) de esta tienda están listados abajo.",
 		"dashboard.syncStore": "Sincronizar tienda",
 		"dashboard.syncSuccess": "Tienda sincronizada con exito.",
 		"dashboard.webhookSyncTitle": "Estado de webhooks",
