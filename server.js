@@ -7,7 +7,7 @@ import {
 	statSync,
 	writeFileSync,
 } from "fs";
-import { createHash, createHmac, randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { extname, join } from "path";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
@@ -75,6 +75,15 @@ import {
 	handleCustomerRedact,
 	handleCustomerDataRequest,
 } from "./lib/compliance.js";
+import {
+	classifyNuvemshopCompliance,
+	verifyNuvemshopWebhookSignatureWithSecrets,
+} from "./lib/nuvemshop-webhooks.js";
+import {
+	clearPrivacyExports,
+	listPrivacyExportsForStore,
+	savePrivacyExport,
+} from "./lib/privacy-exports.js";
 import { fetchOrderMetricsFromNuvemshop } from "./lib/analytics-orders.js";
 import {
 	authorizeAdminRequest,
@@ -100,6 +109,7 @@ const TRYON_JOBS_FILE = join(DATA_DIR, "nuvemshop-tryon-jobs.json");
 const BILLING_EVENTS_FILE = join(DATA_DIR, "nuvemshop-billing-events.json");
 const WEBHOOK_AUDIT_FILE = join(DATA_DIR, "nuvemshop-webhook-audit.json");
 const OAUTH_STATES_FILE = join(DATA_DIR, "nuvemshop-oauth-states.json");
+const PRIVACY_EXPORTS_FILE = join(DATA_DIR, "nuvemshop-privacy-exports.json");
 const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
 const WEBHOOK_EVENTS = [
 	"app/uninstalled",
@@ -1758,13 +1768,58 @@ async function ensureWebhooks(session, req) {
 }
 
 function verifyWebhookSignature(rawBody, signature) {
-	const secret =
-		process.env.NUVEMSHOP_CLIENT_SECRET ||
-		process.env.NUVEMSHOP_APP_SECRET ||
-		"";
-	if (!secret || !signature) return false;
-	const digest = createHmac("sha256", secret).update(rawBody).digest("hex");
-	return digest === String(signature);
+	return verifyNuvemshopWebhookSignatureWithSecrets(
+		rawBody,
+		signature,
+		getNuvemshopSessionSecrets(),
+	);
+}
+
+async function persistCustomerDataRequest(storeId, payload, result) {
+	const entry = {
+		requestId: String(payload?.data_request?.id || ""),
+		customerId: String(payload?.customer?.id || payload?.customer_id || ""),
+		createdAt: new Date().toISOString(),
+		sessions: Array.isArray(result?.data?.sessions) ? result.data.sessions : [],
+		measurements: Array.isArray(result?.data?.measurements) ? result.data.measurements : [],
+	};
+	savePrivacyExport(PRIVACY_EXPORTS_FILE, storeId, entry);
+	await supabaseRequest("nuvemshop_privacy_exports", {
+		method: "POST",
+		headers: { Prefer: "return=minimal" },
+		body: JSON.stringify([
+			{
+				store_id: String(storeId),
+				request_id: entry.requestId || null,
+				customer_id: entry.customerId || null,
+				sessions: entry.sessions,
+				measurements: entry.measurements,
+				created_at: entry.createdAt,
+			},
+		]),
+	}).catch(() => null);
+	return entry;
+}
+
+async function loadPrivacyDataRequests(storeId) {
+	if (!storeId) return [];
+	try {
+		const rows = await supabaseSelectAll(
+			`nuvemshop_privacy_exports?store_id=eq.${encodeURIComponent(storeId)}&select=request_id,customer_id,sessions,measurements,created_at&order=created_at.desc&limit=5`,
+		);
+		if (Array.isArray(rows) && rows.length) {
+			return rows.map((row) => ({
+				requestId: String(row.request_id || ""),
+				customerId: String(row.customer_id || ""),
+				createdAt: row.created_at || null,
+				sessions: Array.isArray(row.sessions) ? row.sessions : [],
+				measurements: Array.isArray(row.measurements) ? row.measurements : [],
+			}));
+		}
+	} catch (_error) {
+		// A tabela passa a existir depois da migration de privacidade.
+	}
+	return listPrivacyExportsForStore(PRIVACY_EXPORTS_FILE, storeId);
 }
 
 function buildWidgetUrl(baseUrl, state, config) {
@@ -3789,7 +3844,11 @@ async function handleApi(req, res, reqUrl) {
 				// Admin still loads; user can use Sincronizar loja manually.
 			}
 		}
-		sendJson(res, 200, buildAdminContext(storeContext, session, storeRecord));
+		const adminContext = buildAdminContext(storeContext, session, storeRecord);
+		adminContext.privacy = {
+			dataRequests: await loadPrivacyDataRequests(storeContext.storeId),
+		};
+		sendJson(res, 200, adminContext);
 		return true;
 	}
 
@@ -4779,19 +4838,13 @@ async function handleApi(req, res, reqUrl) {
 		}
 		const signatureValid = verifyWebhookSignature(rawBody, signature);
 		appendWebhookAudit({
-			event: String(parsedForAudit?.event || ""),
+			event: String(parsedForAudit?.event || classifyNuvemshopCompliance(parsedForAudit) || ""),
 			storeId: String(parsedForAudit?.store_id || ""),
 			signatureValid,
 			hasConceptCode: Boolean(parsedForAudit?.concept_code),
 			hasServiceId: Boolean(parsedForAudit?.service_id),
 		});
 		if (!signatureValid) {
-			let invalidPayload = {};
-			try {
-				invalidPayload = JSON.parse(rawBody.toString("utf8") || "{}");
-			} catch (_error) {
-				invalidPayload = {};
-			}
 			sendJson(res, 401, { error: "Invalid webhook signature" });
 			return true;
 		}
@@ -4899,11 +4952,16 @@ async function handleApi(req, res, reqUrl) {
 				// best effort order analytics
 			}
 		}
-		const complianceEvent = String(payload.event || "").toLowerCase();
-		if (complianceEvent.includes("redact") || complianceEvent.includes("data_request")) {
+		const complianceKind = classifyNuvemshopCompliance(payload);
+		if (complianceKind && storeId) {
 			const shopKey = getCanonicalShopKey(storeId);
-			const storeUrl = normalizeStoreUrl(getSession(storeId)?.store?.url || "");
-			if (complianceEvent.includes("store") && complianceEvent.includes("redact")) {
+			const currentSession = getSession(storeId);
+			let storeUrl = normalizeStoreUrl(currentSession?.store?.url || "");
+			if (!storeUrl) {
+				const credential = await loadNuvemshopCredential(storeId);
+				storeUrl = normalizeStoreUrl(credential?.store_url || "");
+			}
+			if (complianceKind === "store_redact") {
 				await handleStoreRedact({
 					storeId,
 					shopKey,
@@ -4913,20 +4971,25 @@ async function handleApi(req, res, reqUrl) {
 					deleteSession,
 					deleteNuvemshopCredential,
 				});
+				clearPrivacyExports(PRIVACY_EXPORTS_FILE, storeId);
 			}
-			if (complianceEvent.includes("customer") && complianceEvent.includes("redact")) {
+			if (complianceKind === "customer_redact") {
 				await handleCustomerRedact({
 					shopKey,
+					storeUrl,
 					customerId: payload.customer?.id || payload.customer_id,
+					orderIds: payload.orders_to_redact,
 					supabaseDelete,
 				});
 			}
-			if (complianceEvent.includes("data_request")) {
-				await handleCustomerDataRequest({
+			if (complianceKind === "customer_data_request") {
+				const result = await handleCustomerDataRequest({
 					shopKey,
+					storeUrl,
 					customerId: payload.customer?.id || payload.customer_id,
 					supabaseSelectAll,
 				});
+				await persistCustomerDataRequest(storeId, payload, result);
 			}
 		}
 		sendJson(res, 200, { ok: true });

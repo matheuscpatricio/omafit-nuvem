@@ -518,6 +518,32 @@ function AppContent({ nexo, store }: AdminAppProps) {
 					<div className="omafit-admin-alert omafit-admin-alert--warning">{t("billing.inactiveBanner")}</div>
 				) : null}
 
+				{section === "dashboard" && context?.privacy?.dataRequests?.length ? (
+					<div className="omafit-admin-alert omafit-admin-alert--warning">
+						<p>
+							{t("dashboard.privacyDataRequest", {
+								count: context.privacy.dataRequests.length,
+							})}
+						</p>
+						<ul>
+							{context.privacy.dataRequests.map((request) => (
+								<li key={`${request.requestId}-${request.createdAt}`}>
+									{request.createdAt ? new Date(request.createdAt).toLocaleString() : request.requestId}
+									{request.measurements?.[0]?.height
+										? ` · ${request.measurements[0].height} cm`
+										: ""}
+									{request.measurements?.[0]?.weight
+										? ` · ${request.measurements[0].weight} kg`
+										: ""}
+									{request.sessions?.[0]?.recommended_size
+										? ` · ${request.sessions[0].recommended_size}`
+										: ""}
+								</li>
+							))}
+						</ul>
+					</div>
+				) : null}
+
 				{section === "dashboard" && context ? (
 					<DashboardSection
 						context={context}
