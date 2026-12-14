@@ -22,6 +22,7 @@ import {
 	subtleTextStyle,
 } from "./adminUi";
 import type { OmafitCollection, OmafitProduct, OmafitSizeChart } from "../shared/models";
+import { authorizedFetch } from "./adminFetch";
 
 type SizeChartsSectionProps = {
 	collections: OmafitCollection[];
@@ -31,7 +32,7 @@ type SizeChartsSectionProps = {
 };
 
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
-	const response = await fetch(url, options);
+	const response = await authorizedFetch(url, options);
 	const text = await response.text();
 	const payload = text ? JSON.parse(text) : {};
 	if (!response.ok) {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { authorizedFetch } from "./adminFetch";
 import { brandColors, cardStyle, subtleTextStyle } from "./adminUi";
 import { useI18n } from "./i18n";
 
@@ -48,7 +49,7 @@ function formatCampaignDate(campaign: CampaignRow) {
 }
 
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
-	const response = await fetch(url, options);
+	const response = await authorizedFetch(url, options);
 	const payload = await response.json().catch(() => ({}));
 	if (!response.ok) {
 		throw new Error(payload.error || "Request failed");
