@@ -2261,18 +2261,34 @@ export function TryOnWidget({
     let cancelled = false;
     void (async () => {
       try {
-        const { data, error } = await supabase
-          .from('shopify_shops')
-          .select('plan, billing_status')
-          .eq('shop_domain', domain)
-          .maybeSingle();
+        let resolvedPublicId = String(publicId || '').trim();
+        if (!resolvedPublicId || resolvedPublicId === 'wgt_pub_default') {
+          const { data: pubRows, error: pubError } = await supabase.rpc(
+            'get_widget_public_id_by_shop',
+            { p_shop_domain: domain }
+          );
+          if (cancelled || pubError) {
+            if (!cancelled) setStylistPlanFromDb(false);
+            return;
+          }
+          const pubRow = Array.isArray(pubRows) ? pubRows[0] : pubRows;
+          resolvedPublicId = String(pubRow?.public_id || '').trim();
+        }
+        if (!resolvedPublicId || resolvedPublicId === 'wgt_pub_default') {
+          if (!cancelled) setStylistPlanFromDb(false);
+          return;
+        }
+        const { data, error } = await supabase.rpc('get_shop_widget_flags', {
+          p_shop_domain: domain,
+          p_public_id: resolvedPublicId,
+        });
         if (cancelled) return;
         if (error) {
           setStylistPlanFromDb(false);
           return;
         }
-        const active = data?.billing_status === 'active' && data?.plan;
-        setStylistPlanFromDb(active ? hasGrowthPlusPlan(String(data.plan)) : false);
+        const row = Array.isArray(data) ? data[0] : data;
+        setStylistPlanFromDb(row?.stylist_enabled === true);
       } catch {
         if (!cancelled) setStylistPlanFromDb(false);
       }
@@ -2280,7 +2296,7 @@ export function TryOnWidget({
     return () => {
       cancelled = true;
     };
-  }, [effectiveShopDomain, stylistModeEnabled]);
+  }, [effectiveShopDomain, publicId, stylistModeEnabled]);
 
   // Buscar configurações do widget ao carregar
   useEffect(() => {
