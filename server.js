@@ -40,7 +40,7 @@ import {
 	shouldUseSelfBilling,
 } from "./lib/self-billing-usage.js";
 import { applySelfBillingPlan } from "./lib/self-billing-plan.js";
-import { getCanonicalShopKey } from "./lib/nuvemshop-shop-keys.js";
+import { getCanonicalShopKey, resolveCatalogStoreId } from "./lib/nuvemshop-shop-keys.js";
 import {
 	buildShopRecordLoadQueries,
 	expandAnalyticsDomainCandidates,
@@ -3946,6 +3946,16 @@ async function handleApi(req, res, reqUrl) {
 				sendJson(res, 401, { error: "unauthorized", candidates: [], reason: auth.reason });
 				return true;
 			}
+			const boundStore = resolveCatalogStoreId(shopDomain, storeContext.storeId);
+			if (!boundStore.ok) {
+				sendJson(res, 403, { error: "store_mismatch", candidates: [] });
+				return true;
+			}
+			if (boundStore.storeId) {
+				storeContext.storeId = boundStore.storeId;
+				storeContext.shopKey = getCanonicalShopKey(boundStore.storeId);
+				storeContext.storeUrl = "";
+			}
 			const widgetSession = await resolveSession(storeContext.storeId, storeContext.storeUrl);
 			if (!widgetSession) {
 				sendJson(res, 400, { error: "no_session", candidates: [] });
@@ -3985,6 +3995,16 @@ async function handleApi(req, res, reqUrl) {
 			if (!auth.ok) {
 				sendJson(res, 401, { error: "unauthorized", product: null, reason: auth.reason });
 				return true;
+			}
+			const boundStore = resolveCatalogStoreId(shopDomain, storeContext.storeId);
+			if (!boundStore.ok) {
+				sendJson(res, 403, { error: "store_mismatch", product: null });
+				return true;
+			}
+			if (boundStore.storeId) {
+				storeContext.storeId = boundStore.storeId;
+				storeContext.shopKey = getCanonicalShopKey(boundStore.storeId);
+				storeContext.storeUrl = "";
 			}
 			const widgetSession = await resolveSession(storeContext.storeId, storeContext.storeUrl);
 			if (!widgetSession) {
