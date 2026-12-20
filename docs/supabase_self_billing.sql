@@ -68,4 +68,6 @@ CREATE INDEX IF NOT EXISTS idx_billing_usage_charges_prediction
   ON billing_usage_charges (prediction_id)
   WHERE prediction_id IS NOT NULL;
 
-ALTER TABLE billing_usage_charges DISABLE ROW LEVEL SECURITY;
+ALTER TABLE billing_usage_charges ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE billing_usage_charges FROM anon, authenticated;
