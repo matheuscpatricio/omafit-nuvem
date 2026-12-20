@@ -133,8 +133,12 @@ export function buildShopperAccountConsents(params: {
   return list;
 }
 
+export function getShopperOAuthCallbackUrl(): string {
+  return `${DEFAULT_OAUTH_CALLBACK_ORIGIN}/oauth/shopper-callback`;
+}
+
 export function getShopperOAuthOrigin(): string {
-  return new URL(getSupabaseUrl()).origin;
+  return new URL(getShopperOAuthCallbackUrl()).origin;
 }
 
 export function generateOAuthNonce(): string {
