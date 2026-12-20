@@ -8,7 +8,10 @@ const storeUrl = process.env.OMAFIT_DEMO_STORE_URL || "arrascaneta.lojavirtualnu
 
 const url = `${base.replace(/\/+$/, "")}/api/homologacao/readiness?store_id=${encodeURIComponent(storeId)}&store_url=${encodeURIComponent(storeUrl)}`;
 
-const response = await fetch(url);
+const headers = {};
+const sessionToken = String(process.env.OMAFIT_ADMIN_SESSION_TOKEN || "").trim();
+if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
+const response = await fetch(url, { headers });
 const report = await response.json();
 console.log(JSON.stringify(report, null, 2));
 process.exit(report.readyForHomologation ? 0 : 1);

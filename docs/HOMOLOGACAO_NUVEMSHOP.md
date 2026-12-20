@@ -102,8 +102,9 @@ Validação rápida:
 
 ```
 GET https://omafit-nuvem-production.up.railway.app/api/health
-GET https://omafit-nuvem-production.up.railway.app/api/billing/debug?store_id=6994912&store_url=arrascaneta.lojavirtualnuvem.com.br
 ```
+
+O diagnóstico de billing e o de homologação exigem o token de sessão do painel (header `Authorization`). Não são rotas públicas.
 
 Esperado: `hasStoreRecord: true`, `selfBillingReady: true`, `webhooksReady: true`.
 

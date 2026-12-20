@@ -1,9 +1,11 @@
 import {
 	ACTION_NAVIGATE_SYNC,
+	getSessionToken,
 	navigateHeader,
 	syncPathname,
 	type NexoClient,
 } from "../lib/nexo";
+import { authorizedFetch, setAdminSessionTokenProvider } from "./adminFetch";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode, Component } from "react";
 import { I18nProvider, useI18n } from "./i18n";
 import { OmafitBrandBanner } from "./OmafitBrandBanner";
@@ -111,7 +113,7 @@ function getPlanDisplayName(
 }
 
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
-	const response = await fetch(url, options);
+	const response = await authorizedFetch(url, options);
 	const text = await response.text();
 	const payload = text ? JSON.parse(text) : {};
 	if (!response.ok) {
@@ -151,6 +153,7 @@ function defaultWidgetConfig(locale: string): OmafitWidgetConfig {
 
 function AppContent({ nexo, store }: AdminAppProps) {
 	const { t } = useI18n();
+	setAdminSessionTokenProvider(() => getSessionToken(nexo));
 	const [section, setSection] = useState<SectionId>(getInitialSection);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
@@ -321,7 +324,7 @@ function AppContent({ nexo, store }: AdminAppProps) {
 			try {
 				const formData = new FormData();
 				formData.append("file", file);
-				const response = await fetch(withStoreQuery("/api/widget/logo-upload"), {
+				const response = await authorizedFetch(withStoreQuery("/api/widget/logo-upload"), {
 					method: "POST",
 					body: formData,
 				});
@@ -365,7 +368,7 @@ function AppContent({ nexo, store }: AdminAppProps) {
 			try {
 				const formData = new FormData();
 				formData.append("file", file);
-				const response = await fetch(withStoreQuery("/api/widget/hero-background-upload"), {
+				const response = await authorizedFetch(withStoreQuery("/api/widget/hero-background-upload"), {
 					method: "POST",
 					body: formData,
 				});

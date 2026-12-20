@@ -40,6 +40,7 @@ export const ACTION_NAVIGATE_SYNC = "app/navigate/sync";
 export const ACTION_NAVIGATE_PATHNAME = "app/navigate/pathname";
 export const ACTION_NAVIGATE_HEADER = "app/navigate/header";
 export const ACTION_STORE_INFO = "app/store/info";
+export const ACTION_AUTH_SESSION_TOKEN = "app/auth/sessionToken";
 
 function message<T = unknown>(type: string, payload?: T): Message<T> {
 	return { type, payload };
@@ -150,6 +151,27 @@ export function getStoreInfo(nexo: NexoClient): Promise<StoreInfoResponse> {
 	return asyncAction<StoreInfoResponse>(nexo, ACTION_STORE_INFO);
 }
 
+export function getSessionToken(nexo: NexoClient, ttl = 8000): Promise<string> {
+	return new Promise((resolve, reject) => {
+		let unsubscribe = () => {};
+		const timeout = window.setTimeout(() => {
+			unsubscribe();
+			reject(new Error("session_token_timeout"));
+		}, ttl);
+		unsubscribe = nexo.suscribe(ACTION_AUTH_SESSION_TOKEN, (payload: { token?: string }) => {
+			window.clearTimeout(timeout);
+			unsubscribe();
+			const token = String(payload?.token || "").trim();
+			if (!token) {
+				reject(new Error("session_token_missing"));
+				return;
+			}
+			resolve(token);
+		});
+		nexo.dispatch(message(ACTION_AUTH_SESSION_TOKEN));
+	});
+}
+
 export function syncPathname(nexo: NexoClient, pathname: string) {
 	nexo.dispatch(message(ACTION_NAVIGATE_SYNC, { pathname }));
 }
@@ -163,6 +185,7 @@ const nexo = {
 	connect,
 	iAmReady,
 	getStoreInfo,
+	getSessionToken,
 	syncPathname,
 	navigateHeader,
 	ACTION_READY,

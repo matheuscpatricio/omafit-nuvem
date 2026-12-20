@@ -77,6 +77,14 @@ import {
 } from "./lib/compliance.js";
 import { fetchOrderMetricsFromNuvemshop } from "./lib/analytics-orders.js";
 import {
+	authorizeAdminRequest,
+	isAdminApiRoute,
+	isCronRequestAuthorized,
+	isSafeStoreHostname,
+	omitCredentialFields,
+	toPublicSession,
+} from "./lib/admin-route-auth.js";
+import {
 	isStorefrontSdkWhitelisted,
 	resolveStorefrontSdkEnabled,
 } from "./lib/storefront-sdk-mode.js";
@@ -585,6 +593,10 @@ function getPartnerActionToken() {
 	).trim();
 }
 
+function getNuvemshopSessionSecrets() {
+	return [process.env.NUVEMSHOP_CLIENT_SECRET, process.env.NUVEMSHOP_APP_SECRET];
+}
+
 function getBillingConceptCodeFallback() {
 	return String(process.env.NUVEMSHOP_BILLING_CONCEPT_CODE || "").trim();
 }
@@ -692,9 +704,11 @@ function setCommonHeaders(res) {
 	res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
 	res.setHeader(
 		"Access-Control-Allow-Headers",
-		"Content-Type, x-omafit-store-id, x-omafit-store-url, x-linkedstore-hmac-sha256",
+		"Content-Type, Authorization, x-omafit-store-id, x-omafit-store-url, x-linkedstore-hmac-sha256",
 	);
 	res.setHeader("Content-Security-Policy", CSP_HEADER);
+	res.setHeader("X-Content-Type-Options", "nosniff");
+	res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
 }
 
 function getRequestStoreContext(reqUrl, req) {
@@ -1567,19 +1581,6 @@ function validateOAuthState(state) {
 
 function createOAuthAuthorizeUrl() {
 	return buildAuthUrl(issueOAuthState());
-}
-
-function summarizeOAuthTokenData(tokenData) {
-	const payload = tokenData && typeof tokenData === "object" ? tokenData : {};
-	return {
-		tokenKeys: Object.keys(payload),
-		hasAccessToken: Boolean(payload.access_token),
-		storeIdCandidate: payload.store_id || payload.user_id || null,
-		tokenType: payload.token_type || null,
-		hasScope: Boolean(payload.scope),
-		error: payload.error || null,
-		errorDescription: payload.error_description || payload.message || null,
-	};
 }
 
 async function exchangeCodeForToken(code) {
@@ -3686,7 +3687,23 @@ async function handleApi(req, res, reqUrl) {
 	const method = req.method || "GET";
 	const pathname = reqUrl.pathname;
 	const storeContext = getRequestStoreContext(reqUrl, req);
-	const session = await resolveSession(storeContext.storeId, storeContext.storeUrl);
+	let session = await resolveSession(storeContext.storeId, storeContext.storeUrl);
+
+	if (isAdminApiRoute(pathname, method)) {
+		const adminAuth = authorizeAdminRequest({
+			authorizationHeader: req.headers.authorization,
+			requestedStoreId: storeContext.storeId,
+			secrets: getNuvemshopSessionSecrets(),
+		});
+		if (!adminAuth.ok) {
+			sendJson(res, adminAuth.status, { error: adminAuth.error });
+			return true;
+		}
+		storeContext.storeId = adminAuth.storeId;
+		storeContext.shopKey = getCanonicalShopKey(adminAuth.storeId);
+		session = await resolveSession(adminAuth.storeId, "");
+		storeContext.storeUrl = normalizeStoreUrl(session?.store?.url || "");
+	}
 
 	if (pathname === "/api/health") {
 		const supabaseConfig = getSupabaseConfig();
@@ -3694,7 +3711,6 @@ async function handleApi(req, res, reqUrl) {
 			ok: true,
 			app: getAppName(),
 			hasSupabase: Boolean(supabaseConfig),
-			supabaseMode: supabaseConfig?.hasServiceRole ? "service_role" : supabaseConfig ? "anon" : "missing",
 			hasOAuthConfig: Boolean(
 				process.env.NUVEMSHOP_APP_ID &&
 					(process.env.NUVEMSHOP_CLIENT_SECRET || process.env.NUVEMSHOP_APP_SECRET),
@@ -3705,8 +3721,9 @@ async function handleApi(req, res, reqUrl) {
 	}
 
 	if (pathname === "/api/homologacao/readiness") {
-		const storeId = reqUrl.searchParams.get("store_id") || "6994912";
-		const storeUrl = reqUrl.searchParams.get("store_url") || "arrascaneta.lojavirtualnuvem.com.br";
+		const storeId = storeContext.storeId;
+		const storeUrl =
+			storeContext.storeUrl || reqUrl.searchParams.get("store_url") || "";
 		const storeTheme = reqUrl.searchParams.get("theme") || "Morelia";
 		const baseUrl = getPublicBaseUrl(req).replace(/\/+$/, "");
 		const supabaseConfig = getSupabaseConfig();
@@ -3818,8 +3835,8 @@ async function handleApi(req, res, reqUrl) {
 		).catch(() => null);
 		sendJson(res, 200, {
 			ok: true,
-			session: syncedSession,
-			store: row || storeData,
+			session: toPublicSession(syncedSession),
+			store: omitCredentialFields(row || storeData),
 			webhookSync,
 		});
 		return true;
@@ -3997,16 +4014,9 @@ async function handleApi(req, res, reqUrl) {
 			process.env.WHATSAPP_BILLING_CRON_SECRET ||
 			process.env.WHATSAPP_CRON_SECRET ||
 			"";
-		const auth = String(req.headers.authorization || "");
-		const isProduction =
-			process.env.NODE_ENV === "production" || Boolean(process.env.RAILWAY_ENVIRONMENT);
-
-		if (isProduction && !cronSecret) {
-			sendJson(res, 503, { error: "WHATSAPP_CRON_SECRET is required" });
-			return true;
-		}
-		if (cronSecret && auth !== `Bearer ${cronSecret}`) {
-			sendJson(res, 401, { error: "Unauthorized" });
+		const cronAuth = isCronRequestAuthorized(cronSecret, req.headers.authorization);
+		if (!cronAuth.ok) {
+			sendJson(res, cronAuth.status, { error: cronAuth.error });
 			return true;
 		}
 
@@ -4585,7 +4595,7 @@ async function handleApi(req, res, reqUrl) {
 			);
 			sendJson(res, 200, {
 				ok: true,
-				record,
+				record: omitCredentialFields(record),
 				debug: {
 					requestedPlanId: String(payload.planId || ""),
 					requestStoreUrl: storeContext.storeUrl,
@@ -4954,17 +4964,8 @@ async function handleAuth(req, res, reqUrl) {
 				return true;
 			}
 		}
-		const authDebug = {
-			step: "callback_start",
-			tokenEndpoint: getTokenEndpoint(),
-			hasCode: Boolean(code),
-		};
 		try {
 			const tokenData = await exchangeCodeForToken(code);
-			Object.assign(authDebug, {
-				step: "token_exchanged",
-				tokenSummary: summarizeOAuthTokenData(tokenData),
-			});
 			const storeId = String(tokenData.user_id || tokenData.store_id || "").trim();
 			if (!tokenData?.access_token || !storeId) {
 				throw new Error("OAuth token response missing access token or store id");
@@ -4976,15 +4977,7 @@ async function handleAuth(req, res, reqUrl) {
 				tokenType: tokenData.token_type || "bearer",
 			});
 			await saveNuvemshopCredential(baseSession, { id: storeId });
-			Object.assign(authDebug, {
-				step: "session_persisted",
-				persistedStoreId: baseSession?.storeId || null,
-			});
 			const storeData = await fetchStoreInfo(baseSession);
-			Object.assign(authDebug, {
-				step: "store_loaded",
-				storeDataId: storeData?.id || null,
-			});
 			const session = persistSession({
 				...baseSession,
 				store: {
@@ -5009,21 +5002,15 @@ async function handleAuth(req, res, reqUrl) {
 			);
 			const appId = getNuvemshopAppId();
 			const appUrl =
-				storeDomain && appId
+				isSafeStoreHostname(storeDomain) && appId
 					? `https://${storeDomain}/admin/apps/${encodeURIComponent(appId)}`
-					: `${getPublicBaseUrl(req)}/app.html?store_id=${encodeURIComponent(session.storeId)}&connected=1`;
+					: `${getPublicBaseUrl(req)}/app.html?connected=1`;
 			res.writeHead(302, { Location: appUrl });
 			res.end();
 		} catch (error) {
+			console.error("[auth.callback]", error?.message || "oauth_callback_failed");
 			sendJson(res, 500, {
-				error: error.message || "Nao foi possivel concluir a autenticacao.",
-				debug: {
-					...authDebug,
-					failedStep: authDebug.step,
-					fetchStatus: error?.status || null,
-					fetchUrl: error?.url || null,
-					fetchBody: error?.body || null,
-				},
+				error: "Nao foi possivel concluir a autenticacao.",
 			});
 		}
 		return true;
