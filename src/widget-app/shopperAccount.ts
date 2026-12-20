@@ -133,6 +133,16 @@ export function buildShopperAccountConsents(params: {
   return list;
 }
 
+export function getShopperOAuthOrigin(): string {
+  return new URL(getSupabaseUrl()).origin;
+}
+
+export function generateOAuthNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function buildShopperOAuthPopupUrl(params: {
   provider: 'google' | 'apple';
   shopDomain: string;
@@ -143,6 +153,7 @@ export function buildShopperOAuthPopupUrl(params: {
   agenticShareChecked: boolean;
   tryonSessionId?: string | null;
   openerOrigin?: string;
+  oauthNonce?: string;
 }): string {
   const supabaseUrl = getSupabaseUrl().replace(/\/$/, '');
   const callback = new URL(`${supabaseUrl}/functions/v1/shopper-account/oauth-callback`);
@@ -154,6 +165,7 @@ export function buildShopperOAuthPopupUrl(params: {
   callback.searchParams.set('agentic', params.agenticShareChecked ? '1' : '0');
   if (params.tryonSessionId) callback.searchParams.set('tryon_session_id', params.tryonSessionId);
   if (params.openerOrigin) callback.searchParams.set('opener_origin', params.openerOrigin);
+  if (params.oauthNonce) callback.searchParams.set('oauth_nonce', params.oauthNonce);
 
   const authUrl = new URL(`${supabaseUrl}/auth/v1/authorize`);
   authUrl.searchParams.set('provider', params.provider);
