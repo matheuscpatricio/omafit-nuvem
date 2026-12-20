@@ -204,8 +204,8 @@ Horário e prazo de resposta: `[PREENCHER]`
 
 - A detecção de pose usa MediaPipe (`PoseLandmarker`) no navegador do cliente, em worker ou na thread principal. O modelo é carregado do armazenamento do MediaPipe; o WASM, de CDN. Os pontos da pose são calculados no aparelho.
 - Medidas usadas na recomendação (peito, cintura, quadril, altura, peso, gênero, preferência de caimento) podem ser enviadas ao backend (`/api/widget/tryon` e a função `track-footwear-tryon`) para calcular o tamanho e contar a sessão.
-- A foto do cliente, quando o fluxo gera o try-on, é enviada para `/api/widget/tryon`, que encaminha à função Supabase `tryon`. A foto não fica só no aparelho nesse fluxo.
-- Se o cliente consente, o perfil (medidas e e-mail opcional) é gravado pela função `shopper-profile`, ligado a um id de dispositivo da loja. Dá para apagar esse perfil pela mesma função.
+- A foto do cliente, quando o fluxo gera o try-on, é enviada para `/api/widget/tryon`, que encaminha à função Supabase `tryon`. A foto e o resultado gerado a partir dela são apagados em até 48 horas. A leitura usa URL assinada de 30 minutos.
+- Se o cliente consente, altura, peso e tamanho recomendado ficam na conta da loja pela função `shopper-profile`, ligados a um id de dispositivo. Dá para apagar esse perfil pela mesma função. As fotos não precisam permanecer para guardar essas medidas.
 - Dados da loja no app: store id, domínio, produtos, configuração do widget, métricas de uso e cobrança. Webhooks `store/redact` e `customers/redact` estão implementados.
 - Compartilhamento citado na doc interna: Supabase (infra), Stripe (pagamento), Meta (WhatsApp Marketing, se a loja usar).
 - Política publicada: `https://omafit.co/privacidade`. Retenção e base legal detalhadas: `[PREENCHER]` no texto jurídico, se ainda não estiverem nessa URL.

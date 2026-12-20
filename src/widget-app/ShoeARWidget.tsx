@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Camera, Footprints } from "lucide-react";
-import { useMediaPipePose } from "./useMediaPipePose";
 import { type WidgetLanguage, type WidgetTranslationKey, widgetTranslations } from "./translations";
+import {
+	measureFootLength,
+	recommendShoeFromLength,
+	type ImagePixels,
+	type ShoeRecommendation,
+} from "../footwear/referenceScale";
 
 type SizeRow = { size: string; [key: string]: string };
 type ShoeChart = {
@@ -37,6 +42,15 @@ function buildFootwearFallbackMessage(
 	const itemName = productName || "este calçado";
 	const brandName = storeName || "Omafit";
 	const hasQuestion = Boolean(customMessage?.trim());
+	if (!resolvedSize) {
+		if (language === "es") {
+			return "Para indicar un número, apoya el pie en una hoja A4 o junto a una tarjeta, o dinos el número que sueles usar.";
+		}
+		if (language === "en") {
+			return "To suggest a size, place the foot on an A4 sheet or next to a card, or tell us the size you usually wear.";
+		}
+		return "Para indicar um número, apoie o pé numa folha A4 ou ao lado de um cartão, ou diga o número que você costuma usar.";
+	}
 	if (hasQuestion && descriptionNorm) {
 		return `${itemName} da ${brandName}: ${descriptionNorm} O tamanho ${resolvedSize} é o ideal. Adicione ao carrinho para continuar sua compra.`;
 	}
@@ -80,17 +94,18 @@ const copy = {
 		measureTip3Desc: "sem meia e sem nada cobrindo o pé",
 		measureTip4Desc: "ambiente bem iluminado",
 		photoInstructionWarning: "Fotos fora dessas instruções podem gerar resultado incorreto.",
+		referenceHint: "Apoie o pé sobre uma folha A4, ou ao lado de um cartão do tamanho de um cartão de banco, para termos uma escala.",
+		manualPrompt: "Não deu para medir a foto. Informe o número que você costuma usar ou o comprimento do pé em centímetros.",
+		usualSizeLabel: "Número que você usa",
+		footLengthLabel: "Comprimento do pé (cm)",
+		manualContinue: "Usar esta informação",
 		captureButton: "Clique para enviar a foto do pé",
 		imageFormats: "JPG, PNG ou WEBP (máx. 5MB)",
 		analyzing: "Analisando sua foto...",
 		footPhotoLabel: "Foto do pé",
-		privacyNote: "Suas fotos são processadas de forma segura e não são compartilhadas.",
+		privacyNote: "Suas fotos são processadas de forma segura, não são compartilhadas e são apagadas em até 48 horas. Altura, peso e medidas podem ficar na conta da loja.",
 	},
 } as const;
-
-function clamp(value: number, min: number, max: number) {
-	return Math.min(max, Math.max(min, value));
-}
 
 function darkenColor(hex: string, amount = 20) {
 	const value = hex.replace("#", "");
@@ -147,190 +162,6 @@ function mapShoeChartToEntries(chart: ShoeChart | null): ShoeSizeChartEntry[] {
 			measurement_labels: labels.length ? labels : undefined,
 		};
 	});
-}
-
-function getChartLengthBounds(sizeChart: ShoeSizeChartEntry[]) {
-	const lengths = sizeChart
-		.map((entry) => getShoeLengthCmFromEntry(entry))
-		.filter((value) => value > 0)
-		.sort((a, b) => a - b);
-	if (!lengths.length) return null;
-	return { min: lengths[0], max: lengths[lengths.length - 1] };
-}
-
-function detectFootShapeMetrics(image: HTMLImageElement) {
-	const maxDimension = 640;
-	const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight, 1));
-	const width = Math.max(1, Math.round(image.naturalWidth * scale));
-	const height = Math.max(1, Math.round(image.naturalHeight * scale));
-
-	const canvas = document.createElement("canvas");
-	canvas.width = width;
-	canvas.height = height;
-	const ctx = canvas.getContext("2d", { willReadFrequently: true });
-	if (!ctx) return null;
-
-	ctx.drawImage(image, 0, 0, width, height);
-	const imageData = ctx.getImageData(0, 0, width, height);
-	const pixels = imageData.data;
-
-	const sampleBorder = () => {
-		let r = 0;
-		let g = 0;
-		let b = 0;
-		let count = 0;
-		const step = Math.max(1, Math.floor(Math.min(width, height) / 40));
-		const addPixel = (x: number, y: number) => {
-			const idx = (y * width + x) * 4;
-			r += pixels[idx];
-			g += pixels[idx + 1];
-			b += pixels[idx + 2];
-			count += 1;
-		};
-		for (let x = 0; x < width; x += step) {
-			addPixel(x, 0);
-			addPixel(x, height - 1);
-		}
-		for (let y = 0; y < height; y += step) {
-			addPixel(0, y);
-			addPixel(width - 1, y);
-		}
-		if (!count) return { r: 240, g: 240, b: 240 };
-		return { r: r / count, g: g / count, b: b / count };
-	};
-
-	const background = sampleBorder();
-	const visited = new Uint8Array(width * height);
-
-	type Component = {
-		area: number;
-		minX: number;
-		minY: number;
-		maxX: number;
-		maxY: number;
-	};
-
-	const isForeground = (x: number, y: number) => {
-		const idx = (y * width + x) * 4;
-		const pr = pixels[idx];
-		const pg = pixels[idx + 1];
-		const pb = pixels[idx + 2];
-		const colorDistance = Math.sqrt(
-			(pr - background.r) ** 2 + (pg - background.g) ** 2 + (pb - background.b) ** 2,
-		);
-		const luminance = 0.299 * pr + 0.587 * pg + 0.114 * pb;
-		const backgroundLuminance = 0.299 * background.r + 0.587 * background.g + 0.114 * background.b;
-		return colorDistance > 42 || Math.abs(luminance - backgroundLuminance) > 28;
-	};
-
-	let bestComponent: Component | null = null;
-	const queueX = new Int32Array(width * height);
-	const queueY = new Int32Array(width * height);
-
-	for (let y = 0; y < height; y += 1) {
-		for (let x = 0; x < width; x += 1) {
-			const startIndex = y * width + x;
-			if (visited[startIndex]) continue;
-			visited[startIndex] = 1;
-			if (!isForeground(x, y)) continue;
-
-			let head = 0;
-			let tail = 0;
-			queueX[tail] = x;
-			queueY[tail] = y;
-			tail += 1;
-
-			const component: Component = {
-				area: 0,
-				minX: x,
-				minY: y,
-				maxX: x,
-				maxY: y,
-			};
-
-			while (head < tail) {
-				const currentX = queueX[head];
-				const currentY = queueY[head];
-				head += 1;
-
-				component.area += 1;
-				component.minX = Math.min(component.minX, currentX);
-				component.minY = Math.min(component.minY, currentY);
-				component.maxX = Math.max(component.maxX, currentX);
-				component.maxY = Math.max(component.maxY, currentY);
-
-				const neighbors = [
-					[currentX + 1, currentY],
-					[currentX - 1, currentY],
-					[currentX, currentY + 1],
-					[currentX, currentY - 1],
-				];
-
-				for (const [nextX, nextY] of neighbors) {
-					if (nextX < 0 || nextX >= width || nextY < 0 || nextY >= height) continue;
-					const nextIndex = nextY * width + nextX;
-					if (visited[nextIndex]) continue;
-					visited[nextIndex] = 1;
-					if (!isForeground(nextX, nextY)) continue;
-					queueX[tail] = nextX;
-					queueY[tail] = nextY;
-					tail += 1;
-				}
-			}
-
-			if (!bestComponent || component.area > bestComponent.area) {
-				bestComponent = component;
-			}
-		}
-	}
-
-	if (!bestComponent) return null;
-
-	const boxWidth = bestComponent.maxX - bestComponent.minX + 1;
-	const boxHeight = bestComponent.maxY - bestComponent.minY + 1;
-	const longestSide = Math.max(boxWidth, boxHeight);
-	const shortestSide = Math.max(1, Math.min(boxWidth, boxHeight));
-	const fillRatio = bestComponent.area / Math.max(1, boxWidth * boxHeight);
-
-	if (bestComponent.area < width * height * 0.015) return null;
-
-	return {
-		longestSideRatio: longestSide / Math.max(width, height),
-		aspectRatio: longestSide / shortestSide,
-		fillRatio,
-	};
-}
-
-function estimateFootLengthCm(
-	image: HTMLImageElement,
-	sizeChart: ShoeSizeChartEntry[],
-	hasLandmarks: boolean,
-) {
-	const contour = detectFootShapeMetrics(image);
-	const chartBounds = getChartLengthBounds(sizeChart);
-
-	if (contour && chartBounds) {
-		const normalizedCoverage = clamp((contour.longestSideRatio - 0.35) / 0.45, 0, 1);
-		const coverageEstimate = chartBounds.min + normalizedCoverage * (chartBounds.max - chartBounds.min);
-		const shapeAdjustment = clamp((contour.aspectRatio - 2.4) * 0.35, -0.5, 0.7);
-		const fillAdjustment = clamp((contour.fillRatio - 0.45) * 1.5, -0.4, 0.4);
-		const landmarkAdjustment = hasLandmarks ? -0.15 : 0;
-
-		return clamp(
-			coverageEstimate + shapeAdjustment + fillAdjustment + landmarkAdjustment,
-			chartBounds.min - 0.6,
-			chartBounds.max + 0.6,
-		);
-	}
-
-	const aspectRatio = image.naturalWidth / Math.max(image.naturalHeight, 1);
-	const coverageBase = hasLandmarks ? 24.8 : 25.4;
-	const aspectAdjustment = clamp((aspectRatio - 0.7) * 4.5, -1.2, 1.4);
-	return clamp(coverageBase + aspectAdjustment, 22.0, 30.5);
-}
-
-function footLengthToBrSize(footLengthCm: number) {
-	return clamp(Math.round((footLengthCm + 1.5) * 1.5) - 2, 34, 45);
 }
 
 function getMeasurementFromEntry(entry: ShoeSizeChartEntry, keys: string[]) {
@@ -392,27 +223,6 @@ function getShoeLengthCmFromEntry(entry: ShoeSizeChartEntry) {
 	return fallbackMeasurement || 0;
 }
 
-function calculateRecommendedShoeSizeFromChart(
-	footLengthCm: number,
-	sizeChart: ShoeSizeChartEntry[],
-): { size: string; measuredLength: number } | null {
-	if (!sizeChart.length) return null;
-	const scored = sizeChart
-		.map((entry) => {
-			const measuredLength = getShoeLengthCmFromEntry(entry);
-			if (!measuredLength) return null;
-			return {
-				size: entry.size,
-				measuredLength,
-				diff: Math.abs(measuredLength - footLengthCm),
-			};
-		})
-		.filter(Boolean) as Array<{ size: string; measuredLength: number; diff: number }>;
-	if (!scored.length) return null;
-	scored.sort((a, b) => a.diff - b.diff);
-	return { size: scored[0].size, measuredLength: scored[0].measuredLength };
-}
-
 async function loadImage(src: string): Promise<HTMLImageElement> {
 	return new Promise((resolve, reject) => {
 		const img = new Image();
@@ -458,6 +268,11 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 	const [step, setStep] = useState<Step>("info");
 	const [footPhotoPreview, setFootPhotoPreview] = useState("");
 	const [recommendedSizeLabel, setRecommendedSizeLabel] = useState<string | null>(null);
+	const [footAdvice, setFootAdvice] = useState<string | null>(null);
+	const [recommendationMode, setRecommendationMode] = useState<string>("");
+	const [needsManualFoot, setNeedsManualFoot] = useState(false);
+	const [manualSize, setManualSize] = useState("");
+	const [manualLength, setManualLength] = useState("");
 	const [footLengthCm, setFootLengthCm] = useState<number | null>(null);
 	const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 	const [chatInput, setChatInput] = useState("");
@@ -472,11 +287,6 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 	const chatEndRef = useRef<HTMLDivElement | null>(null);
 	const sessionIdRef = useRef(`shoe_${Date.now().toString(36)}`);
 	const initialGptRequestedRef = useRef(false);
-	const { detectPose } = useMediaPipePose({
-		useWorker: false,
-		silentNoPose: true,
-		footPhotoMode: true,
-	});
 
 	useEffect(() => {
 		interactionCountRef.current = interactionCount;
@@ -502,16 +312,19 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 
 	async function requestFootwearChat(customMessage?: string) {
 		if (interactionCount >= GPT_INTERACTION_LIMIT) return;
-		if (!recommendedSizeLabel) return;
+		if (!recommendedSizeLabel && !footAdvice) return;
 
 		const trimmed = String(customMessage || "").trim();
+		const singleSize = recommendationMode === "single" ? recommendedSizeLabel || "" : "";
 		setGptLoading(true);
 		try {
 			const response = await fetch("/api/widget/validate-footwear-chat", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
-					recommended_size: recommendedSizeLabel,
+					recommended_size: singleSize,
+					recommendation_text: footAdvice || "",
+					recommendation_mode: recommendationMode,
 					intent: trimmed ? "custom_message" : "initial_result",
 					user_message: trimmed,
 					session_id: sessionIdRef.current,
@@ -528,8 +341,9 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 			const result = (await response.json().catch(() => ({}))) as FootwearChatResponse;
 			const explanation =
 				result?.data?.explicacao ||
+				footAdvice ||
 				buildFootwearFallbackMessage(
-					recommendedSizeLabel,
+					singleSize,
 					language,
 					productName,
 					storeName,
@@ -548,14 +362,16 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 
 			setInteractionCount((prev) => Number(result.interaction_count ?? prev + 1));
 		} catch (_error) {
-			const fallback = buildFootwearFallbackMessage(
-				recommendedSizeLabel,
-				language,
-				productName,
-				storeName,
-				normalizedProductDescription,
-				trimmed,
-			);
+			const fallback =
+				footAdvice ||
+				buildFootwearFallbackMessage(
+					recommendationMode === "single" ? recommendedSizeLabel || "" : "",
+					language,
+					productName,
+					storeName,
+					normalizedProductDescription,
+					trimmed,
+				);
 			setChatMessages((current) => [
 				...current,
 				{ role: "assistant", content: fallback, timestamp: Date.now() },
@@ -567,13 +383,13 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 	}
 
 	useEffect(() => {
-		if (step !== "measure-result" || chatMessages.length > 0 || gptLoading || !recommendedSizeLabel) {
+		if (step !== "measure-result" || chatMessages.length > 0 || gptLoading || (!recommendedSizeLabel && !footAdvice)) {
 			return;
 		}
 		if (initialGptRequestedRef.current) return;
 		initialGptRequestedRef.current = true;
 		void requestFootwearChat();
-	}, [step, chatMessages.length, gptLoading, recommendedSizeLabel]);
+	}, [step, chatMessages.length, gptLoading, recommendedSizeLabel, footAdvice]);
 
 	function handleChatSubmit() {
 		const message = chatInput.trim();
@@ -587,35 +403,93 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 		void requestFootwearChat(message);
 	}
 
+	function chartRows() {
+		return mapShoeChartToEntries(chart)
+			.map((entry) => ({ size: entry.size, lengthCm: getShoeLengthCmFromEntry(entry) }))
+			.filter((entry) => entry.lengthCm > 0);
+	}
+
+	async function applyManualFoot() {
+		const typedLength = Number(String(manualLength).replace(",", "."));
+		let recommendation: ShoeRecommendation;
+		if (typedLength >= 18 && typedLength <= 34) {
+			recommendation = recommendShoeFromLength(typedLength, 0.8, chartRows(), language);
+			setFootLengthCm(Number(typedLength.toFixed(1)));
+		} else if (manualSize.trim()) {
+			const label = manualSize.trim();
+			recommendation = {
+				mode: "single" as const,
+				label,
+				alternate: null,
+				text:
+					language === "es"
+						? `Usaremos el número que indicaste: ${label}.`
+						: language === "en"
+							? `We will use the size you entered: ${label}.`
+							: `Vamos usar o número que você informou: ${label}.`,
+			};
+		} else {
+			return;
+		}
+		setNeedsManualFoot(false);
+		setRecommendationMode(recommendation.mode);
+		setRecommendedSizeLabel(recommendation.mode === "single" ? recommendation.label : null);
+		setFootAdvice(recommendation.text);
+		setChatMessages([]);
+		setInteractionCount(0);
+		initialGptRequestedRef.current = false;
+		setStep("measure-result");
+	}
+
 	async function runFootAnalysis(preview: string) {
 		if (!preview) return;
 		initialGptRequestedRef.current = false;
 		setStep("processing");
 		setIsAnalyzing(true);
 		setError("");
-		const chartEntries = mapShoeChartToEntries(chart);
 		try {
 			const image = await loadImage(preview);
-			const poseResult = await detectPose(image);
-			const hasLandmarks = Boolean(poseResult?.landmarks?.length);
-			const lengthCm = estimateFootLengthCm(image, chartEntries, hasLandmarks);
-			const chartRecommendation = calculateRecommendedShoeSizeFromChart(lengthCm, chartEntries);
-			const fallbackSize = footLengthToBrSize(lengthCm);
-			const resolvedSizeLabel = chartRecommendation?.size ?? `BR ${fallbackSize}`;
-
-			setFootLengthCm(Number(lengthCm.toFixed(1)));
-			setRecommendedSizeLabel(resolvedSizeLabel);
+			const sourceWidth = image.naturalWidth || image.width;
+			const sourceHeight = image.naturalHeight || image.height;
+			const scale = Math.min(1, 640 / Math.max(sourceWidth, sourceHeight, 1));
+			const width = Math.max(1, Math.round(sourceWidth * scale));
+			const height = Math.max(1, Math.round(sourceHeight * scale));
+			const canvas = document.createElement("canvas");
+			canvas.width = width;
+			canvas.height = height;
+			const context = canvas.getContext("2d");
+			if (!context) throw new Error("canvas");
+			context.drawImage(image, 0, 0, width, height);
+			const pixels = context.getImageData(0, 0, width, height);
+			const measured = measureFootLength(pixels as ImagePixels);
+			if (!measured.ok) {
+				setNeedsManualFoot(true);
+				setFootAdvice(null);
+				setRecommendedSizeLabel(null);
+				setRecommendationMode("");
+				setStep("measure-capture");
+				return;
+			}
+			const recommendation = recommendShoeFromLength(
+				measured.lengthCm,
+				measured.uncertaintyCm,
+				chartRows(),
+				language,
+			);
+			setNeedsManualFoot(false);
+			setFootLengthCm(Number(measured.lengthCm.toFixed(1)));
+			setRecommendationMode(recommendation.mode);
+			setRecommendedSizeLabel(recommendation.mode === "single" ? recommendation.label : null);
+			setFootAdvice(recommendation.text);
 			setChatMessages([]);
 			setInteractionCount(0);
 			setStep("measure-result");
 		} catch (_err) {
-			const fallbackLength = 25.2;
-			const fallbackSize = footLengthToBrSize(fallbackLength);
-			setFootLengthCm(fallbackLength);
-			setRecommendedSizeLabel(`BR ${fallbackSize}`);
-			setChatMessages([]);
-			setInteractionCount(0);
-			setStep("measure-result");
+			setNeedsManualFoot(true);
+			setRecommendedSizeLabel(null);
+			setFootAdvice(null);
+			setRecommendationMode("");
+			setStep("measure-capture");
 		} finally {
 			setIsAnalyzing(false);
 		}
@@ -645,11 +519,14 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 				source: "omafit-shoe-widget-nuvemshop",
 				product: { id: productId, name: productName },
 				selection: {
-					recommended_size: recommendedSizeLabel,
-					recommended_size_label: recommendedSizeLabel,
+					recommended_size: recommendationMode === "single" ? recommendedSizeLabel : null,
+					recommended_size_label: recommendationMode === "single" ? recommendedSizeLabel : null,
 					variant_option_name: "Tamanho",
-					selected_options: recommendedSizeLabel ? { Tamanho: recommendedSizeLabel } : {},
-					selected_variant_id: variantId || null,
+					selected_options:
+						recommendationMode === "single" && recommendedSizeLabel
+							? { Tamanho: recommendedSizeLabel }
+							: {},
+					selected_variant_id: recommendationMode === "single" ? variantId || null : null,
 				},
 				quantity: 1,
 				shop_domain: storeDomain,
@@ -822,7 +699,43 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 							)}
 						</button>
 						<input ref={fileInputRef} type="file" accept="image/*" capture="environment" onChange={handleSelectFootPhoto} className="hidden" />
+						<p className="mt-3 text-center text-xs text-gray-500 sm:text-sm">{ui.referenceHint}</p>
 						<p className="mt-3 text-center text-sm text-gray-500">{ui.privacyNote}</p>
+						{needsManualFoot ? (
+							<form
+								className="mt-4 space-y-3"
+								onSubmit={(event) => {
+									event.preventDefault();
+									void applyManualFoot();
+								}}
+							>
+								<p className="text-sm text-gray-700">{ui.manualPrompt}</p>
+								<label className="block text-sm">
+									<span className="text-gray-700">{ui.usualSizeLabel}</span>
+									<input
+										value={manualSize}
+										onChange={(event) => setManualSize(event.target.value)}
+										className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900"
+									/>
+								</label>
+								<label className="block text-sm">
+									<span className="text-gray-700">{ui.footLengthLabel}</span>
+									<input
+										value={manualLength}
+										onChange={(event) => setManualLength(event.target.value)}
+										inputMode="decimal"
+										className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900"
+									/>
+								</label>
+								<button
+									type="submit"
+									className="rounded-full px-4 py-2 text-sm font-semibold text-white"
+									style={{ backgroundColor: primaryColor }}
+								>
+									{ui.manualContinue}
+								</button>
+							</form>
+						) : null}
 					</div>
 				</div>
 			) : null}
@@ -859,6 +772,10 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 								) : null}
 							</div>
 						</div>
+
+						{footAdvice ? (
+							<div className="rounded-2xl bg-gray-100 p-4 text-sm text-gray-900 md:text-base">{footAdvice}</div>
+						) : null}
 
 						{chatMessages.map((message, index) => (
 							<div

@@ -202,7 +202,7 @@ Publicar em `https://omafit.co/privacidade` (ou URL indicada no Portal):
 - Dados coletados: store_id, domínio, produtos, configurações do widget, métricas de uso de try-on, dados de billing.
 - Finalidade: operar provador virtual, billing e suporte.
 - Compartilhamento: Supabase (infra), Stripe (pagamentos), Meta (WhatsApp Marketing opcional).
-- Retenção: conforme contrato e obrigações legais; webhooks LGPD (`store/redact`, `customers/redact`) implementados.
+- Retenção: fotos de quem prova e o resultado do provador feito a partir delas são apagados em até 48 horas. Altura, peso e medidas estimadas podem permanecer nas estatísticas da loja sem a foto. Webhooks LGPD (`store/redact`, `customers/redact`) implementados.
 - Contato: `contato@omafit.co`.
 
 ---
