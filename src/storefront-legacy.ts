@@ -35,6 +35,7 @@ type LegacyStorefrontConfig = {
 	tryon_layout_background_image?: string | null;
 	tryon_enabled?: boolean;
 	font_family?: string | null;
+	admin_locale?: string | null;
 };
 
 type LegacyStorefrontResponse = {
@@ -420,6 +421,8 @@ function postWidgetContextToIframe(iframe: HTMLIFrameElement, ctx: WidgetIframeC
 	const shopDomain = `nuvemshop/${store.id}`;
 	const storeName = deriveStoreDisplayName(store.domain);
 	const fontFamily = sanitizeFontFamilyForCss(getStorefrontFontFamily());
+	const rawAdminLocale = String(config.admin_locale || "").trim().toLowerCase().replace("_", "-");
+	const storeLanguage = rawAdminLocale.startsWith("es") ? "es" : rawAdminLocale.startsWith("en") ? "en" : "pt";
 	const tryonLayout =
 		config.tryon_layout === "hero" || config.tryon_layout === "sidebar"
 			? config.tryon_layout
@@ -452,9 +455,10 @@ function postWidgetContextToIframe(iframe: HTMLIFrameElement, ctx: WidgetIframeC
 		iframe.contentWindow.postMessage(
 			{
 				type: "omafit-context",
-				language: "pt",
-				locale: "pt",
-				storeLanguage: "pt",
+				language: storeLanguage,
+				locale: storeLanguage,
+				adminLocale: storeLanguage,
+				storeLanguage,
 				shopName: storeName,
 				shop_name: storeName,
 				storeName,
@@ -557,6 +561,8 @@ function buildWidgetUrl(
 			? config.tryon_layout
 			: "default";
 	const fontFamily = sanitizeFontFamilyForCss(getStorefrontFontFamily());
+	const rawAdminLocale = String(config.admin_locale || "").trim().toLowerCase().replace("_", "-");
+	const storeLanguage = rawAdminLocale.startsWith("es") ? "es" : rawAdminLocale.startsWith("en") ? "en" : "pt";
 
 	widgetUrl.searchParams.set("platform", "nuvemshop");
 	widgetUrl.searchParams.set("store_id", store.id);
@@ -567,8 +573,10 @@ function buildWidgetUrl(
 	widgetUrl.searchParams.set("productName", product.name);
 	widgetUrl.searchParams.set("productHandle", product.handle);
 	widgetUrl.searchParams.set("publicId", publicId || "");
-	widgetUrl.searchParams.set("language", "pt");
-	widgetUrl.searchParams.set("locale", "pt");
+	widgetUrl.searchParams.set("language", storeLanguage);
+	widgetUrl.searchParams.set("locale", storeLanguage);
+	widgetUrl.searchParams.set("adminLocale", storeLanguage);
+	widgetUrl.searchParams.set("configResolved", "1");
 	widgetUrl.searchParams.set("tryon_layout", tryonLayout);
 	widgetUrl.searchParams.set("tryonLayout", tryonLayout);
 
