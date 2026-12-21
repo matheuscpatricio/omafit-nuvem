@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TryOnWidget } from './TryOnWidget';
 import { parseTryonLayoutFromLocation, type TryonLayoutMode } from './utils/parseTryonLayoutFromUrl';
-import { readWidgetInitialStoreLanguage, readWidgetSearchBootstrap } from './utils/readWidgetSearchBootstrap';
+import { readWidgetSearchBootstrap } from './utils/readWidgetSearchBootstrap';
+import { normalizeHexColor, readWidgetBootstrapConfig } from './utils/widgetConfigBootstrap';
 import { TryonLayoutPendingSplash } from './tryon/TryonLayoutPendingSplash';
 import {
   parseCollectionHandlesFromMessage,
@@ -456,6 +457,12 @@ export function WidgetPage() {
   }
   const sb = searchBootstrapRef.current;
 
+  const configBootstrapRef = useRef<ReturnType<typeof readWidgetBootstrapConfig> | null>(null);
+  if (configBootstrapRef.current === null) {
+    configBootstrapRef.current = readWidgetBootstrapConfig();
+  }
+  const cb = configBootstrapRef.current;
+
   const [productImage, setProductImage] = useState<string>(sb.productImage);
   const [productImages, setProductImages] = useState<string[]>(sb.productImages);
   const [productId, setProductId] = useState<string>('');
@@ -463,12 +470,12 @@ export function WidgetPage() {
   const [productName, setProductName] = useState<string>('');
   const [storeName, setStoreName] = useState<string>('Omafit');
   const [storeLogo, setStoreLogo] = useState<string>('');
-  const [primaryColor, setPrimaryColor] = useState<string>('#810707');
+  const [primaryColor, setPrimaryColor] = useState<string>(cb.primaryColor);
   const [fontFamily, setFontFamily] = useState<string>('');
   const [fontWeight, setFontWeight] = useState<string>('');
   const [fontStyle, setFontStyle] = useState<string>('');
   const [publicId, setPublicId] = useState<string>('');
-  const [shopDomain, setShopDomain] = useState<string>('');
+  const [shopDomain, setShopDomain] = useState<string>(cb.shopDomain);
   const [collectionId, setCollectionId] = useState<string>('');
   const [collectionHandle, setCollectionHandle] = useState<string>('');
   const [collectionHandlesList, setCollectionHandlesList] = useState<string[]>([]);
@@ -478,7 +485,7 @@ export function WidgetPage() {
   const [collectionElasticity, setCollectionElasticity] = useState<'structured' | 'light_flex' | 'flexible' | 'high_elasticity' | undefined>(undefined);
   const [recommendedProductName, setRecommendedProductName] = useState<string>('');
   const [recommendedProductUrl, setRecommendedProductUrl] = useState<string>('');
-  const [storeLanguage, setStoreLanguage] = useState<'pt' | 'es' | 'en'>(() => readWidgetInitialStoreLanguage());
+  const [storeLanguage, setStoreLanguage] = useState<'pt' | 'es' | 'en'>(cb.language);
   const [productCatalog, setProductCatalog] = useState<ProductCatalog>({
     sizes: [],
     colors: [],
@@ -727,7 +734,14 @@ export function WidgetPage() {
       }
     }
 
-    const normalizedLanguage = normalizeWidgetLanguage(languageParam);
+    const directPrimaryColor = normalizeHexColor(
+      params.get('primaryColor') || params.get('primary_color')
+    );
+    if (directPrimaryColor && cb.hasResolvedPrimaryColor) {
+      setPrimaryColor(directPrimaryColor);
+    }
+
+    const normalizedLanguage = cb.hasResolvedLanguage ? normalizeWidgetLanguage(languageParam) : null;
     if (normalizedLanguage) {
       setStoreLanguage(normalizedLanguage);
       console.log('✅ Idioma do widget definido via URL/adminLocale:', normalizedLanguage);
@@ -1059,6 +1073,8 @@ export function WidgetPage() {
         const config = (json?.config || {}) as Record<string, unknown>;
         if (config.store_logo) setStoreLogo(String(config.store_logo));
         if (config.primary_color) setPrimaryColor(String(config.primary_color));
+        const fetchedLocale = normalizeWidgetLanguage(config.admin_locale);
+        if (fetchedLocale) setStoreLanguage(fetchedLocale);
         if (json?.publicId) setPublicId(String(json.publicId));
         if (json?.stylist_mode_enabled) setStylistModeEnabled(Boolean(json.stylist_mode_enabled));
         const heroBg = config.tryon_layout_background_image ?? config.tryonLayoutBackgroundImage;
@@ -1528,6 +1544,8 @@ export function WidgetPage() {
           onTryonLayoutChange={handleTryonLayoutChange}
           stylistModeEnabled={stylistModeEnabled}
           shopperDeviceId={shopperDeviceId}
+          initialConfigHydrated={cb.isConfigHydrated}
+          initialLanguageResolved={cb.hasResolvedLanguage}
         />
       </div>
     </div>
