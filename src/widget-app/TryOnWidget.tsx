@@ -790,6 +790,13 @@ export function TryOnWidget({
   const [shopperAccountToken, setShopperAccountToken] = useState<string | null>(() => readOpaqueShopperToken());
   const [verifiedShopperAccount, setVerifiedShopperAccount] = useState<ShopperSessionSummary | null>(null);
   const [shopperAccountSkipped, setShopperAccountSkipped] = useState(false);
+  const [resultReadyPendingAccount, setResultReadyPendingAccount] = useState(false);
+  const shopperAccountResolvedRef = useRef(false);
+  useEffect(() => {
+    if (verifiedShopperAccount || shopperAccountSkipped) {
+      shopperAccountResolvedRef.current = true;
+    }
+  }, [verifiedShopperAccount, shopperAccountSkipped]);
   const t = (key: WidgetTranslationKey): string => {
     const translation =
       widgetTranslations[currentLanguage]?.[key] ??
@@ -3974,7 +3981,12 @@ const handleSubmit = async (
             console.log('   - calculatedSize:', calculatedSize);
 
             console.log('🎯 Setting step to result, loading to false');
-            setStep('result');
+            if (shopperAccountResolvedRef.current || !(effectiveShopDomain && publicId) || (stylistEnabled && embeddedInChat)) {
+              setResultReadyPendingAccount(false);
+              setStep('result');
+            } else {
+              setResultReadyPendingAccount(true);
+            }
             setLoading(false);
             if (stylistEnabled && embeddedInChat && jobCtx?.isChainedSuggestedTryOn) {
               const suggestedPn = String(tryOnSubmitMetaRef.current?.productName || product?.name || '').trim();
@@ -6921,15 +6933,29 @@ const handleSubmit = async (
               />
             </motion.div>
             <motion.h3 variants={tryonTextStaggerChild} className="text-2xl md:text-3xl font-semibold text-primary mb-3">
-              {processingMessage}
+              {resultReadyPendingAccount
+                ? (currentLanguage === 'en' ? 'Your virtual try-on is ready!' : currentLanguage === 'es' ? '¡Tu probador virtual está listo!' : 'Seu provador virtual ficou pronto!')
+                : processingMessage}
             </motion.h3>
-            <motion.div variants={tryonTextStaggerChild} className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 md:p-4">
-              <p className="text-yellow-800 text-base md:text-lg">
-                {t('estimatedTime')}
-              </p>
-            </motion.div>
+            {resultReadyPendingAccount ? (
+              <motion.div variants={tryonTextStaggerChild} className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 md:p-4">
+                <p className="text-emerald-800 text-sm md:text-base" style={{ color: '#065f46' }}>
+                  {currentLanguage === 'en'
+                    ? 'Save your account or click Continue without saving to view your result.'
+                    : currentLanguage === 'es'
+                      ? 'Guarda tu cuenta o haz clic en Continuar sin guardar para ver tu resultado.'
+                      : 'Salve sua conta ou clique em Continuar sem salvar para ver o resultado.'}
+                </p>
+              </motion.div>
+            ) : (
+              <motion.div variants={tryonTextStaggerChild} className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 md:p-4">
+                <p className="text-yellow-800 text-base md:text-lg">
+                  {t('estimatedTime')}
+                </p>
+              </motion.div>
+            )}
             {!shopperAccountSkipped && effectiveShopDomain && publicId ? (
-              <motion.div variants={tryonTextStaggerChild}>
+              <div>
                 <ShopperAccountPrompt
                   language={currentLanguage}
                   primaryColor={effectivePrimaryColor}
@@ -6940,12 +6966,31 @@ const handleSubmit = async (
                   tryonSessionId={analyticsSessionId || null}
                   verifiedShopper={verifiedShopperAccount}
                   onVerified={(shopperInfo, token) => {
+                    shopperAccountResolvedRef.current = true;
                     setShopperAccountToken(token);
                     setVerifiedShopperAccount(shopperInfo);
+                    if (resultReadyPendingAccount) {
+                      setResultReadyPendingAccount(false);
+                      setStep('result');
+                    }
                   }}
-                  onSkip={() => setShopperAccountSkipped(true)}
+                  onEmailSaved={() => {
+                    shopperAccountResolvedRef.current = true;
+                    if (resultReadyPendingAccount) {
+                      setResultReadyPendingAccount(false);
+                      setStep('result');
+                    }
+                  }}
+                  onSkip={() => {
+                    shopperAccountResolvedRef.current = true;
+                    setShopperAccountSkipped(true);
+                    if (resultReadyPendingAccount) {
+                      setResultReadyPendingAccount(false);
+                      setStep('result');
+                    }
+                  }}
                 />
-              </motion.div>
+              </div>
             ) : null}
             {shopper.shouldShowShopperSavePrompt ? (
               <motion.div variants={tryonTextStaggerChild}>
