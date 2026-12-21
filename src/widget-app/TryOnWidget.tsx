@@ -7021,21 +7021,6 @@ const handleSubmit = async (
                 />
               </div>
             ) : null}
-            {shopper.shouldShowShopperSavePrompt ? (
-              <motion.div variants={tryonTextStaggerChild}>
-                <ShopperProfilePrompt
-                  mode="save-compact"
-                  primaryColor={localPrimaryColor}
-                  t={t}
-                  consentChecked={shopper.shopperSaveConsent}
-                  onConsentChange={shopper.handleShopperSaveConsentChange}
-                  onDismiss={shopper.handleDismissShopperSave}
-                  saving={shopper.shopperProfileSaving}
-                  saved={shopper.shopperSavePromptShowsSaved}
-                  saveError={shopper.shopperSaveError}
-                />
-              </motion.div>
-            ) : null}
           </motion.div>
         )}
 
