@@ -13,7 +13,7 @@ import {
   sortHandlesBySpecificityDesc,
 } from './utils/pickPreferredCollectionHandle';
 import { widgetTranslations, detectWidgetLanguage, type WidgetTranslationKey } from './widget-translations';
-import { useMediaPipePose } from './useMediaPipePose';
+import { isFatalMediaPipeError, useMediaPipePose } from './useMediaPipePose';
 import { resolveShopifyProductIdFromPage } from './utils/shopifyProductId';
 import {
   parseTryonLayoutFromLocation,
@@ -1231,7 +1231,7 @@ export function TryOnWidget({
 
     posePreparationPromiseRef.current = (async () => {
       const existingMpError = getMediaPipeLastError() || mediapipeError;
-      if (existingMpError) {
+      if (isFatalMediaPipeError(existingMpError)) {
         console.warn('⚠️ Pré-análise ignorada porque o MediaPipe falhou:', existingMpError);
         return {
           sourceId: preparedImage.sourceId,
