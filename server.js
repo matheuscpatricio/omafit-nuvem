@@ -3970,8 +3970,14 @@ async function handleApi(req, res, reqUrl) {
 				sendJson(res, 403, { error: "plan_required", candidates: [] });
 				return true;
 			}
-			const candidates = await searchCatalogCandidates(widgetSession, nuvemshopApi, payload);
-			sendJson(res, 200, { candidates, error: null });
+			const searchResult = await searchCatalogCandidates(widgetSession, nuvemshopApi, payload);
+			sendJson(res, 200, {
+				candidates: searchResult.candidates,
+				style_match_status: searchResult.style_match_status,
+				effective_style_intent: searchResult.effective_style_intent,
+				anchor_slot: searchResult.anchor_slot,
+				error: null,
+			});
 		} catch (error) {
 			sendJson(res, 500, { error: error.message || "catalog_search_failed", candidates: [] });
 		}
