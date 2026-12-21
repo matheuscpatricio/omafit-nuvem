@@ -186,4 +186,35 @@ describe("Nuvemshop stylist recommendations", () => {
 		expect(normalizeStyleIntent("", "Quero um look mais formal")).toBe("more_formal");
 		expect(classifyFormality({ title: "Blazer Estruturado" })).toBe("formal");
 	});
+
+	it("excludes plain button-up camisa from more_casual and keeps sweater as closest_available", () => {
+		const structuredCatalog = [
+			{
+				handle: "sueter-preto",
+				title: "Suéter Preto",
+				tags: ["masculino"],
+				published: true,
+				images: [{ src: "https://cdn.example/sweater.jpg" }],
+			},
+			{
+				handle: "camisa-maroni-preta",
+				title: "Camisa Maroni Preta",
+				tags: ["masculino"],
+				published: true,
+				images: [{ src: "https://cdn.example/shirt.jpg" }],
+			},
+		];
+		expect(classifyFormality(structuredCatalog[1])).toBe("formal");
+		expect(classifyFormality(structuredCatalog[0])).toBe("neutral");
+		const res = rankNuvemCatalogCandidates(structuredCatalog, {
+			product_name: "Sobretudo Maroni Preto",
+			collection_type: "outerwear",
+			effective_search_gender: "male",
+			style_intent: "more_casual",
+		});
+		const handles = res.candidates.map((c) => c.handle);
+		expect(res.style_match_status).toBe("closest_available");
+		expect(handles).toContain("sueter-preto");
+		expect(handles).not.toContain("camisa-maroni-preta");
+	});
 });
