@@ -81,7 +81,9 @@ import {
   checkShopperAccountSession,
   clearOpaqueShopperToken,
   isOpaqueShopperToken,
+  prependShopperFirstNameGreeting,
   readOpaqueShopperToken,
+  sanitizeShopperFirstName,
   writeOpaqueShopperToken,
   type ShopperSessionSummary,
 } from './shopperAccount';
@@ -793,7 +795,9 @@ export function TryOnWidget({
   const [shopperAccountSkipped, setShopperAccountSkipped] = useState(false);
   const [resultReadyPendingAccount, setResultReadyPendingAccount] = useState(false);
   const shopperAccountResolvedRef = useRef(false);
+  const verifiedShopperFirstNameRef = useRef<string | null>(null);
   useEffect(() => {
+    verifiedShopperFirstNameRef.current = sanitizeShopperFirstName(verifiedShopperAccount?.first_name);
     if (verifiedShopperAccount || shopperAccountSkipped) {
       shopperAccountResolvedRef.current = true;
     }
@@ -4899,6 +4903,7 @@ const handleSubmit = async (
         session_id: analyticsSessionId || sessionId,
         interaction_count: interactionCount,
         skip_user_message_validation: skipUserMessageValidation,
+        shopper_first_name: verifiedShopperFirstNameRef.current || undefined,
         shop_name: localStoreName,
         shop_domain: effectiveShopDomain,
         language: currentLanguage,
@@ -7234,8 +7239,27 @@ const handleSubmit = async (
                   verifiedShopper={verifiedShopperAccount}
                   onVerified={(shopperInfo, token) => {
                     shopperAccountResolvedRef.current = true;
+                    const safeFirstName = sanitizeShopperFirstName(shopperInfo?.first_name);
+                    verifiedShopperFirstNameRef.current = safeFirstName;
                     setShopperAccountToken(token);
                     setVerifiedShopperAccount(shopperInfo);
+                    if (safeFirstName) {
+                      setChatMessages((prev) => {
+                        let updated = false;
+                        return prev.map((msg) => {
+                          if (updated || msg.role !== 'assistant' || !msg.content?.trim()) return msg;
+                          updated = true;
+                          return {
+                            ...msg,
+                            content: prependShopperFirstNameGreeting(
+                              msg.content,
+                              safeFirstName,
+                              currentLanguage,
+                            ),
+                          };
+                        });
+                      });
+                    }
                     if (resultReadyPendingAccount) {
                       setResultReadyPendingAccount(false);
                       setStep('result');
