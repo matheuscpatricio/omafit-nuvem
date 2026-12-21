@@ -340,7 +340,12 @@ function ensureStyles(primaryColor: string) {
 #${MODAL_ID}[hidden] { display: none; }
 #${MODAL_ID} .omafit-modal-card { width: min(960px, 100%); height: min(760px, 100%); background: #fff; border-radius: 16px; overflow: hidden; position: relative; }
 #${MODAL_ID} .omafit-modal-close { position: absolute; top: 10px; right: 10px; border: none; background: rgba(255, 255, 255, 0.92); width: 36px; height: 36px; border-radius: 999px; font-size: 24px; line-height: 1; cursor: pointer; z-index: 3; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
-#${MODAL_ID} iframe { width: 100%; height: 100%; border: 0; }
+#${MODAL_ID} iframe { width: 100%; height: 100%; border: 0; display: block; }
+@media (max-width: 768px) {
+  #${MODAL_ID} { inset: 0; width: 100%; height: 100vh; height: 100dvh; padding: 0; background: #fff; }
+  #${MODAL_ID} .omafit-modal-card { width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; border: 0; box-shadow: none; }
+  #${MODAL_ID} .omafit-modal-close { top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px; }
+}
 `;
 	document.head.appendChild(style);
 }

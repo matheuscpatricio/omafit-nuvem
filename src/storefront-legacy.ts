@@ -841,16 +841,24 @@ function ensureStyles(primaryColor: string) {
 }
 @media (max-width: 768px) {
   #${MODAL_ID} {
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
     padding: 0;
     background: #fff;
   }
   #${MODAL_ID} .omafit-modal-card {
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
     border-radius: 0;
+    border: 0;
+    box-shadow: none;
   }
   #${MODAL_ID} .omafit-modal-close {
-    top: 12px;
+    top: calc(12px + env(safe-area-inset-top, 0px));
     right: 12px;
   }
 }
@@ -1094,14 +1102,17 @@ function ensureModal(widgetUrl: string, iframeContext?: WidgetIframeContext | nu
       </div>
     `;
 		document.body.appendChild(modal);
+		const closeModal = () => {
+			modal.hidden = true;
+			document.body.style.overflow = "";
+			document.documentElement.style.overflow = "";
+		};
 		modal.addEventListener("click", (event) => {
 			if (event.target === modal) {
-				modal.hidden = true;
+				closeModal();
 			}
 		});
-		modal.querySelector(".omafit-modal-close")?.addEventListener("click", () => {
-			modal.hidden = true;
-		});
+		modal.querySelector(".omafit-modal-close")?.addEventListener("click", closeModal);
 	}
 	const iframe = modal.querySelector("iframe");
 	if (iframe instanceof HTMLIFrameElement) {
@@ -1224,6 +1235,8 @@ function renderButton(
 	const openWidget = () => {
 		const modal = ensureModal(widgetUrl, iframeContext);
 		modal.hidden = false;
+		document.body.style.overflow = "hidden";
+		document.documentElement.style.overflow = "hidden";
 	};
 	const ctaNode = createStorefrontCta(config, openWidget);
 	if (!ctaNode) {

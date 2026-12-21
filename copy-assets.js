@@ -135,7 +135,7 @@ const widgetHtml = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Permissions-Policy" content="camera=*, microphone=*, fullscreen=*">
   <meta http-equiv="Content-Security-Policy" content="frame-ancestors *">
   <title>Omafit Widget</title>
@@ -143,7 +143,11 @@ const widgetHtml = `<!DOCTYPE html>
   <style>
     html, body {
       margin: 0;
-      min-height: 100%;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
       background: transparent;
       font-family: var(
         --omafit-store-font,
@@ -157,7 +161,10 @@ const widgetHtml = `<!DOCTYPE html>
     }
 
     #app {
+      width: 100%;
+      height: 100%;
       min-height: 100vh;
+      min-height: 100dvh;
     }
   </style>
 </head>
@@ -173,13 +180,17 @@ const widgetFootwearHtml = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Omafit Widget Footwear</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     html, body {
       margin: 0;
-      min-height: 100%;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
       background: #f8fafc;
       font-family: var(
         --omafit-store-font,
@@ -193,7 +204,10 @@ const widgetFootwearHtml = `<!DOCTYPE html>
     }
 
     #app {
+      width: 100%;
+      height: 100%;
       min-height: 100vh;
+      min-height: 100dvh;
     }
   </style>
 </head>
