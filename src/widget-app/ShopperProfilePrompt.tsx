@@ -34,18 +34,18 @@ export type ShopperProfilePromptProps =
 export function ShopperProfilePrompt(props: ShopperProfilePromptProps) {
   if (props.mode === 'restore') {
     return (
-      <div className="omafit-shopper-restore rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-        <h4 className="omafit-shopper-restore-title text-lg font-semibold text-gray-900">
+      <div className="omafit-shopper-restore rounded-[22px] border border-black/[0.08] bg-white/95 p-5 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] backdrop-blur-md">
+        <h4 className="omafit-shopper-restore-title text-lg font-semibold tracking-[-0.025em] text-[#1D1D1F]">
           {props.t('shopperProfileWelcomeBack')}
         </h4>
-        <p className="omafit-shopper-restore-desc mt-1 text-sm text-gray-600">
+        <p className="omafit-shopper-restore-desc mt-1 text-sm text-[#6E6E73]">
           {props.t('shopperProfileWelcomeBackDesc')}
         </p>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <button
             type="button"
             onClick={props.onContinue}
-            className="omafit-shopper-restore-primary flex-1 rounded-xl px-4 py-3 text-sm font-semibold transition-opacity hover:opacity-90"
+            className="omafit-shopper-restore-primary flex h-12 flex-1 items-center justify-center rounded-full px-5 text-sm font-semibold shadow-sm transition-all duration-200 hover:brightness-95"
             style={{ backgroundColor: props.primaryColor, color: props.contrastText }}
           >
             {props.t('shopperProfileContinue')}
@@ -53,7 +53,7 @@ export function ShopperProfilePrompt(props: ShopperProfilePromptProps) {
           <button
             type="button"
             onClick={props.onUpdateMeasurements}
-            className="omafit-shopper-restore-secondary flex-1 rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+            className="omafit-shopper-restore-secondary flex h-12 flex-1 items-center justify-center rounded-full bg-black/[0.06] px-5 text-sm font-semibold text-[#1D1D1F] transition-all duration-200 hover:bg-black/10"
           >
             {props.t('shopperProfileUpdateMeasurements')}
           </button>
@@ -76,7 +76,7 @@ export function ShopperProfilePrompt(props: ShopperProfilePromptProps) {
 
   if (saved) {
     return (
-      <div className="omafit-shopper-save-compact omafit-shopper-save-compact-saved mx-auto mt-4 max-w-xs rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-center">
+      <div className="omafit-shopper-save-compact omafit-shopper-save-compact-saved mx-auto mt-4 max-w-xs rounded-[18px] border border-green-200/80 bg-green-50/90 px-3.5 py-2.5 text-center backdrop-blur-md">
         <p className="omafit-shopper-save-compact-saved-text text-xs font-medium text-green-800">
           {t('shopperProfileSavedCompact')}
         </p>
@@ -85,7 +85,7 @@ export function ShopperProfilePrompt(props: ShopperProfilePromptProps) {
   }
 
   return (
-    <div className="omafit-shopper-save-compact mx-auto mt-4 max-w-xs rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-left shadow-sm">
+    <div className="omafit-shopper-save-compact mx-auto mt-4 max-w-xs rounded-[20px] border border-black/[0.08] bg-white/95 px-3.5 py-3 text-left shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] backdrop-blur-md">
       <div className="flex items-start gap-2">
         <label className="flex min-w-0 flex-1 cursor-pointer select-none items-start gap-2">
           <input
