@@ -6955,7 +6955,7 @@ const handleSubmit = async (
               </motion.div>
             )}
             {!shopperAccountSkipped && effectiveShopDomain && publicId ? (
-              <motion.div variants={tryonTextStaggerChild}>
+              <div>
                 <ShopperAccountPrompt
                   language={currentLanguage}
                   primaryColor={effectivePrimaryColor}
@@ -6990,7 +6990,7 @@ const handleSubmit = async (
                     }
                   }}
                 />
-              </motion.div>
+              </div>
             ) : null}
             {shopper.shouldShowShopperSavePrompt ? (
               <motion.div variants={tryonTextStaggerChild}>
