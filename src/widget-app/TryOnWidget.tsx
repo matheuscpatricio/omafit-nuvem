@@ -13,7 +13,7 @@ import {
   sortHandlesBySpecificityDesc,
 } from './utils/pickPreferredCollectionHandle';
 import { widgetTranslations, detectWidgetLanguage, type WidgetTranslationKey } from './widget-translations';
-import { useMediaPipePose } from './useMediaPipePose';
+import { isFatalMediaPipeError, useMediaPipePose } from './useMediaPipePose';
 import { resolveShopifyProductIdFromPage } from './utils/shopifyProductId';
 import {
   parseTryonLayoutFromLocation,
@@ -235,6 +235,7 @@ interface PreparedPoseAnalysis {
   detectedLandmarks: Array<{ x: number; y: number; z: number; visibility?: number }> | null;
   detectedMeasurements: any | null;
   validationMessage: string | null;
+  mediapipeError?: string | null;
 }
 
 const GPT_INTERACTION_LIMIT = 8;
@@ -1229,13 +1230,15 @@ export function TryOnWidget({
     if (posePreparationPromiseRef.current) return posePreparationPromiseRef.current;
 
     posePreparationPromiseRef.current = (async () => {
-      if (mediapipeError) {
-        console.log('⏭️ Pré-análise ignorada porque o MediaPipe está com erro');
+      const existingMpError = getMediaPipeLastError() || mediapipeError;
+      if (isFatalMediaPipeError(existingMpError)) {
+        console.warn('⚠️ Pré-análise ignorada porque o MediaPipe falhou:', existingMpError);
         return {
           sourceId: preparedImage.sourceId,
           detectedLandmarks: null,
           detectedMeasurements: null,
           validationMessage: null,
+          mediapipeError: existingMpError,
         };
       }
 
@@ -1292,7 +1295,15 @@ export function TryOnWidget({
           };
         }
       } catch (poseError) {
-        console.warn('⚠️ Pré-análise do MediaPipe falhou; o submit seguirá com fallback.', poseError);
+        const errMsg = poseError instanceof Error ? poseError.message : String(poseError);
+        console.warn('⚠️ Pré-análise do MediaPipe falhou; seguindo com estimativa IMC.', errMsg);
+        return {
+          sourceId: preparedImage.sourceId,
+          detectedLandmarks: null,
+          detectedMeasurements: null,
+          validationMessage: null,
+          mediapipeError: getMediaPipeLastError() || ('pre_analysis_failed: ' + errMsg),
+        };
       }
 
       return {
@@ -1300,6 +1311,7 @@ export function TryOnWidget({
         detectedLandmarks: null,
         detectedMeasurements: null,
         validationMessage: null,
+        mediapipeError: getMediaPipeLastError() || mediapipeError || 'no_pose_detected',
       };
     })().then((result) => {
       if (result && activeModelImageJobRef.current === jobId) {
@@ -1582,7 +1594,7 @@ export function TryOnWidget({
 
   // O try-on usa MediaPipe no main thread para evitar a incompatibilidade
   // do worker com o runtime publicado do widget. Isso não afeta o widget de calçados.
-  const { isLoading: mediapipeLoading, error: mediapipeError, detectPose, calculateBodyMeasurements } = useMediaPipePose({
+  const { isLoading: mediapipeLoading, error: mediapipeError, getLastError: getMediaPipeLastError, detectPose, calculateBodyMeasurements } = useMediaPipePose({
     useWorker: false,
   });
 
@@ -2719,6 +2731,12 @@ export function TryOnWidget({
         hip: estimate.measurements.hip.cm,
         shoulder: estimate.measurements.shoulder.cm,
       },
+      uncertaintyCm: {
+        chest: Math.round(estimate.measurements.chest.uncertaintyCm * 10) / 10,
+        waist: Math.round(estimate.measurements.waist.uncertaintyCm * 10) / 10,
+        hip: Math.round(estimate.measurements.hip.uncertaintyCm * 10) / 10,
+        shoulder: Math.round(estimate.measurements.shoulder.uncertaintyCm * 10) / 10,
+      },
       recommendation,
     };
   };
@@ -3444,12 +3462,13 @@ const handleSubmit = async (
       detectedLandmarks = preparedPoseAnalysis.detectedLandmarks;
       detectedMeasurements = preparedPoseAnalysis.detectedMeasurements;
       console.log('✅ Medidas reutilizadas do pré-processamento:', detectedMeasurements);
-    } else if (mediapipeError) {
-      console.log('⏭️ MediaPipe não está pronto, edge function fará a detecção');
-      console.log('   - mediapipeLoading:', mediapipeLoading);
-      console.log('   - mediapipeError:', mediapipeError);
+    } else if (preparedPoseAnalysis?.mediapipeError || mediapipeError) {
+      console.warn('⚠️ MediaPipe indisponível no navegador — seguindo com estimativa IMC (sem detecção no servidor):', {
+        mediapipeLoading,
+        mediapipeError: preparedPoseAnalysis?.mediapipeError || mediapipeError,
+      });
     } else {
-      console.warn('⚠️ Pré-processamento não encontrou pose; edge function fará a detecção');
+      console.warn('⚠️ Nenhuma pose detectada na foto — seguindo com estimativa IMC (sem detecção no servidor)');
     }
 
     // 🔹 Altura/peso obrigatórios para gerar try-on; com try-on desativado só precisamos de registar sessão (track-footwear-tryon).
@@ -3507,10 +3526,13 @@ const handleSubmit = async (
       });
     }
 
+    const provisionalResult = sizeChart.length > 0
+      ? calculateRecommendedSize(measurementsForProvisionalCalc as any, sizeChart)
+      : null;
     const rawProvisionalSize =
       recommendedSize ||
       calculatedSize ||
-      (sizeChart.length > 0 ? calculateRecommendedSize(measurementsForProvisionalCalc as any, sizeChart)?.size : null) ||
+      provisionalResult?.size ||
       null;
     const provisionalSize = resolveAlgorithmSizeForCatalog(rawProvisionalSize, productCatalogRef.current);
 
@@ -3615,7 +3637,21 @@ const handleSubmit = async (
         weight: sizeData.weight,
         body_type_index: sizeData.bodyTypeIndex || 0,
         fit_preference_index: sizeData.fitIndex || 0,
-        recommended_size: provisionalSize
+        recommended_size: provisionalSize,
+        measurement_method: (measurementsForProvisionalCalc as { photo_used?: boolean }).photo_used ? 'photo+imc' : 'imc_only',
+        recommendation_mode: provisionalResult?.recommendation.mode ?? null,
+        recommendation_probability: provisionalResult?.recommendation.probabilities[0]?.probability ?? null,
+        uncertainty_cm:
+          (measurementsForProvisionalCalc as { uncertainty_cm?: unknown }).uncertainty_cm ??
+          provisionalResult?.uncertaintyCm ??
+          null,
+        photo_used: Boolean((measurementsForProvisionalCalc as { photo_used?: boolean }).photo_used),
+        quality_flags: Array.isArray((measurementsForProvisionalCalc as { quality_flags?: unknown }).quality_flags)
+          ? (measurementsForProvisionalCalc as { quality_flags?: string[] }).quality_flags
+          : null,
+        mediapipe_error: preparedPoseAnalysis?.mediapipeError || getMediaPipeLastError() || mediapipeError || null,
+        age_years: (sizeData as { ageYears?: number } | null)?.ageYears ?? null,
+        fit_breakdown: provisionalResult?.recommendation.breakdown ?? null,
       },
       // 🎯 NOVOS CAMPOS: Landmarks e medidas detectadas pelo MediaPipe no frontend
       pose_landmarks: detectedLandmarks,

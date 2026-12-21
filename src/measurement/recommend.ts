@@ -299,43 +299,64 @@ function joinPhrases(phrases: string[], locale: MeasurementLocale): string {
 	return `${phrases.slice(0, -1).join(", ")} ${and} ${phrases[phrases.length - 1]}`;
 }
 
-export function describeRegionFits(
-	regions: RegionFit[],
-	locale: MeasurementLocale,
+function easePolarity(ease: FitEase): 'tight' | 'good' | 'loose' {
+  if (ease === 'bom') return 'good';
+  if (ease === 'apertado' || ease === 'justo') return 'tight';
+  return 'loose';
+}
+
+function connectorBetween(
+  prevPolarity: 'tight' | 'good' | 'loose',
+  currPolarity: 'tight' | 'good' | 'loose',
+  isLast: boolean,
+  locale: MeasurementLocale
 ): string {
-	if (!regions.length) return "";
-	const groups: Array<{ ease: FitEase; hedge: boolean; phrases: string[] }> =
-		[];
-	for (const region of regions) {
-		const phrase = regionPhrase(region.labelKey, locale);
-		const last = groups[groups.length - 1];
-		if (last && last.ease === region.ease && last.hedge === region.hedge)
-			last.phrases.push(phrase);
-		else
-			groups.push({
-				ease: region.ease,
-				hedge: region.hedge,
-				phrases: [phrase],
-			});
-	}
-	const clauses = groups.map((group) => {
-		const where = joinPhrases(group.phrases, locale);
-		const word = EASE_WORD[locale][group.ease];
-		if (locale === "es") {
-			if (group.ease === "bom" && !group.hedge) return `bien ${where}`;
-			if (group.hedge) return `puede quedar ${word} ${where}`;
-			return `queda ${word} ${where}`;
-		}
-		if (locale === "en") {
-			if (group.ease === "bom" && !group.hedge) return `good ${where}`;
-			if (group.hedge) return `may feel ${word} ${where}`;
-			return `feels ${word} ${where}`;
-		}
-		if (group.ease === "bom" && !group.hedge) return `bom ${where}`;
-		if (group.hedge) return `pode ficar ${word} ${where}`;
-		return `fica ${word} ${where}`;
-	});
-	return clauses.join(", mas ");
+  if (prevPolarity !== currPolarity) {
+    if (locale === 'en') return ', but ';
+    if (locale === 'es') return ', pero ';
+    return ', mas ';
+  }
+  if (isLast) {
+    if (locale === 'en') return ' and ';
+    if (locale === 'es') return ' y ';
+    return ' e ';
+  }
+  return ', ';
+}
+
+export function describeRegionFits(regions: RegionFit[], locale: MeasurementLocale): string {
+  if (!regions.length) return '';
+  const groups: Array<{ ease: FitEase; hedge: boolean; phrases: string[] }> = [];
+  regions.forEach((region) => {
+    const phrase = regionPhrase(region.labelKey, locale);
+    const last = groups[groups.length - 1];
+    if (last && last.ease === region.ease && last.hedge === region.hedge) last.phrases.push(phrase);
+    else groups.push({ ease: region.ease, hedge: region.hedge, phrases: [phrase] });
+  });
+  const clauses = groups.map((group) => {
+    const where = joinPhrases(group.phrases, locale);
+    const word = EASE_WORD[locale][group.ease];
+    if (locale === 'es') {
+      if (group.ease === 'bom' && !group.hedge) return `bien ${where}`;
+      if (group.hedge) return `puede quedar ${word} ${where}`;
+      return `queda ${word} ${where}`;
+    }
+    if (locale === 'en') {
+      if (group.ease === 'bom' && !group.hedge) return `good ${where}`;
+      if (group.hedge) return `may feel ${word} ${where}`;
+      return `feels ${word} ${where}`;
+    }
+    if (group.ease === 'bom' && !group.hedge) return `bom ${where}`;
+    if (group.hedge) return `pode ficar ${word} ${where}`;
+    return `fica ${word} ${where}`;
+  });
+  return clauses.reduce((acc, clause, index) => {
+    if (index === 0) return clause;
+    const prevPolarity = easePolarity(groups[index - 1].ease);
+    const currPolarity = easePolarity(groups[index].ease);
+    const sep = connectorBetween(prevPolarity, currPolarity, index === groups.length - 1, locale);
+    return acc + sep + clause;
+  }, '');
 }
 
 function headlineFor(
