@@ -810,7 +810,9 @@ function ensureStyles(primaryColor: string) {
   width: min(960px, 100%);
   height: min(760px, 100%);
   background: #fff;
-  border-radius: 16px;
+  border-radius: 24px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.22);
   overflow: hidden;
   position: relative;
 }
@@ -818,12 +820,15 @@ function ensureStyles(primaryColor: string) {
   position: absolute;
   top: 10px;
   right: 10px;
-  border: none;
-  background: rgba(255, 255, 255, 0.92);
-  width: 36px;
-  height: 36px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #1D1D1F;
+  width: 32px;
+  height: 32px;
   border-radius: 999px;
-  font-size: 24px;
+  font-size: 20px;
   line-height: 1;
   cursor: pointer;
   z-index: 3;
