@@ -11,3 +11,15 @@ if (mountNode) {
 		</React.StrictMode>,
 	);
 }
+
+if (typeof window !== "undefined" && window.parent !== window) {
+	window.requestAnimationFrame(() => {
+		window.requestAnimationFrame(() => {
+			try {
+				window.parent.postMessage({ type: "omafit-embed-ready" }, "*");
+			} catch {
+				// ignore cross-origin failure
+			}
+		});
+	});
+}
