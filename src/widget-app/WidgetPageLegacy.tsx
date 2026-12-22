@@ -793,7 +793,8 @@ export function WidgetPage() {
 
 			try {
 				const analysisImage = await loadImageElement(optimizedImage.previewUrl);
-				const poseResult = await detectPose(analysisImage);
+				const legacyCollectionType = (selectedChart?.collection_type || "upper") as "upper" | "lower" | "full";
+				const poseResult = await detectPose(analysisImage, legacyCollectionType);
 				const landmarks = poseResult?.landmarks?.[0];
 
 				if (landmarks?.length) {
@@ -825,6 +826,8 @@ export function WidgetPage() {
 							sizeData.height,
 							sizeData.weight,
 							sizeData.gender,
+							undefined,
+							{ collectionType: legacyCollectionType },
 						),
 					);
 				} else if (mediapipeError) {
