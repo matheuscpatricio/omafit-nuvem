@@ -12,6 +12,7 @@ import type {
 	BodyEstimate,
 	BodyMeasurementsCm,
 	CircumferenceKey,
+	CollectionType,
 	EstimateBodyInput,
 	MeasuredValue,
 	PhotoCapture,
@@ -42,11 +43,12 @@ function photoCircumferences(
 	gender: Sex,
 	heightCm: number,
 	side: PhotoCapture | null,
+	collectionType: CollectionType,
 ): {
 	values: Partial<Record<CircumferenceKey | "shoulder", MeasuredValue>>;
-	limbs: { sleeve: number; inseam: number; torso: number } | null;
+	limbs: { sleeve: number | null; inseam: number | null; torso: number | null } | null;
 } | null {
-	const scale = bodyScale(photo, heightCm);
+	const scale = bodyScale(photo, heightCm, { collectionType, gender });
 	const widths = widthsFromMask(photo);
 	if (!scale || !widths) return null;
 	const sideWidths =
@@ -79,8 +81,9 @@ export function estimateBody(input: EstimateBodyInput): BodyEstimate {
 	const heightCm = input.heightCm;
 	const weightKg = input.weightKg;
 	const locale = input.locale ?? "pt";
+	const collectionType: CollectionType = input.collectionType ?? "full";
 	const quality = input.photo
-		? assessFrontPhoto(input.photo, locale)
+		? assessFrontPhoto(input.photo, locale, collectionType)
 		: {
 				accepted: false,
 				flags: [],
@@ -104,12 +107,13 @@ export function estimateBody(input: EstimateBodyInput): BodyEstimate {
 			gender,
 			heightCm,
 			sideOk ? (input.sidePhoto ?? null) : null,
+			collectionType,
 		);
 		if (photo) {
 			photoUsed = true;
 			const fuseLimb = (
 				key: "sleeve" | "inseam" | "torso",
-				photoCm: number | undefined,
+				photoCm: number | null | undefined,
 				relativeSigma: number,
 			): MeasuredValue => {
 				if (!(photoCm && photoCm > 0)) return prior[key];
