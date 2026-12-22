@@ -264,23 +264,23 @@ const tryonTextStaggerParent = {
   hidden: { opacity: 0 },
   show: {
     opacity: 1,
-    transition: { staggerChildren: 0.07, delayChildren: 0.05 },
+    transition: { staggerChildren: 0.045, delayChildren: 0.02 },
   },
 } as const;
 
 const tryonTextStaggerChild = {
-  hidden: { opacity: 0, y: 12 },
+  hidden: { opacity: 0, y: 8 },
   show: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const },
+    transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const },
   },
 } as const;
 
 const tryonFadeUp = {
-  initial: { opacity: 0, y: 10 },
+  initial: { opacity: 0, y: 8 },
   animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.34, ease: [0.22, 1, 0.36, 1] as const },
+  transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const },
 } as const;
 
 function inferCollectionTypeFromProductType(productType: string): 'upper' | 'lower' | 'full' {
@@ -6663,8 +6663,13 @@ const handleSubmit = async (
           >
             {!isHeroLayout && (
               <motion.div variants={tryonTextStaggerChild} className="rounded-xl bg-gray-50 p-3 md:hidden">
-                <div className="w-full overflow-hidden rounded-2xl bg-gray-100">
-                  <img src={displayImage} alt={displayProductLabel} className="h-auto w-full object-contain" />
+                <div className="aspect-[3/4] w-full overflow-hidden rounded-2xl bg-gray-100">
+                  <img
+                    src={displayImage}
+                    alt={displayProductLabel}
+                    decoding="async"
+                    className="h-full w-full object-contain transition-opacity duration-200"
+                  />
                 </div>
               </motion.div>
             )}

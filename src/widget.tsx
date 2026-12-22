@@ -1,3 +1,4 @@
+import { MotionConfig } from "framer-motion";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { WidgetPage } from "./widget-app/WidgetPage";
@@ -32,10 +33,30 @@ function WidgetRoot() {
 		return () => window.removeEventListener("message", onMessage);
 	}, []);
 
+	React.useEffect(() => {
+		if (typeof window === "undefined" || window.parent === window) return;
+		let raf2 = 0;
+		const raf1 = window.requestAnimationFrame(() => {
+			raf2 = window.requestAnimationFrame(() => {
+				try {
+					window.parent.postMessage({ type: "omafit-embed-ready" }, "*");
+				} catch {
+					// ignore cross-origin failure
+				}
+			});
+		});
+		return () => {
+			window.cancelAnimationFrame(raf1);
+			if (raf2) window.cancelAnimationFrame(raf2);
+		};
+	}, []);
+
 	return (
-		<WidgetErrorBoundary key={productKey}>
-			<WidgetPage key={productKey} />
-		</WidgetErrorBoundary>
+		<MotionConfig reducedMotion="user">
+			<WidgetErrorBoundary key={productKey}>
+				<WidgetPage key={productKey} />
+			</WidgetErrorBoundary>
+		</MotionConfig>
 	);
 }
 

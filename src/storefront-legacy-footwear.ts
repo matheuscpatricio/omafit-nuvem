@@ -336,15 +336,181 @@ function ensureStyles(primaryColor: string) {
 }
 #${CTA_BUTTON_ID} img { width: 20px; height: 20px; object-fit: contain; border-radius: 4px; }
 #${CTA_BUTTON_ID}:hover { opacity: 0.9; }
-#${MODAL_ID} { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.65); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 99999; }
-#${MODAL_ID}[hidden] { display: none; }
-#${MODAL_ID} .omafit-modal-card { width: min(960px, 100%); height: min(760px, 100%); background: #fff; border-radius: 16px; overflow: hidden; position: relative; }
-#${MODAL_ID} .omafit-modal-close { position: absolute; top: 10px; right: 10px; border: none; background: rgba(255, 255, 255, 0.92); width: 36px; height: 36px; border-radius: 999px; font-size: 24px; line-height: 1; cursor: pointer; z-index: 3; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
-#${MODAL_ID} iframe { width: 100%; height: 100%; border: 0; display: block; }
+#${MODAL_ID} {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 24, 39, 0.56);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 99999;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 300ms;
+}
+#${MODAL_ID}[hidden] {
+  display: none;
+}
+#${MODAL_ID}.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+#${MODAL_ID}.is-closing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 240ms;
+}
+#${MODAL_ID} .omafit-modal-card {
+  width: min(960px, 100%);
+  height: min(760px, 100%);
+  background: #fff;
+  border-radius: 24px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+  position: relative;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.975);
+  will-change: opacity, transform;
+  transition:
+    opacity 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#${MODAL_ID}.is-open .omafit-modal-card {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+#${MODAL_ID}.is-closing .omafit-modal-card {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0) scale(0.985);
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#${MODAL_ID} .omafit-modal-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #1D1D1F;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 4;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#${MODAL_ID} .omafit-modal-close:hover {
+  transform: scale(1.05);
+}
+#${MODAL_ID} .omafit-modal-close:active {
+  transform: scale(0.96);
+}
+#${MODAL_ID} .omafit-modal-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  opacity: 1;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#${MODAL_ID} .omafit-modal-loader.is-hidden {
+  opacity: 0;
+}
+#${MODAL_ID} .omafit-modal-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid rgba(29, 29, 31, 0.12);
+  border-top-color: rgba(29, 29, 31, 0.72);
+  animation: omafit-nuvem-spin 0.75s linear infinite;
+}
+@keyframes omafit-nuvem-spin {
+  to { transform: rotate(360deg); }
+}
+#${MODAL_ID} iframe {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #fff;
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#${MODAL_ID} iframe.is-ready {
+  opacity: 1;
+}
 @media (max-width: 768px) {
-  #${MODAL_ID} { inset: 0; width: 100%; height: 100vh; height: 100dvh; padding: 0; background: #fff; }
-  #${MODAL_ID} .omafit-modal-card { width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; border: 0; box-shadow: none; }
-  #${MODAL_ID} .omafit-modal-close { top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px; }
+  #${MODAL_ID} {
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    padding: 0;
+    background: #fff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  #${MODAL_ID} .omafit-modal-card {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+    transform: translate3d(0, 24px, 0);
+  }
+  #${MODAL_ID}.is-open .omafit-modal-card {
+    transform: translate3d(0, 0, 0);
+  }
+  #${MODAL_ID}.is-closing .omafit-modal-card {
+    transform: translate3d(0, 18px, 0);
+  }
+  #${MODAL_ID} .omafit-modal-close {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    right: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #${MODAL_ID},
+  #${MODAL_ID}.is-open,
+  #${MODAL_ID}.is-closing,
+  #${MODAL_ID} .omafit-modal-card,
+  #${MODAL_ID}.is-open .omafit-modal-card,
+  #${MODAL_ID}.is-closing .omafit-modal-card,
+  #${MODAL_ID} .omafit-modal-close,
+  #${MODAL_ID} .omafit-modal-loader,
+  #${MODAL_ID} iframe {
+    transition: none !important;
+    animation: none !important;
+  }
+  #${MODAL_ID} .omafit-modal-card,
+  #${MODAL_ID}.is-open .omafit-modal-card,
+  #${MODAL_ID}.is-closing .omafit-modal-card {
+    transform: none !important;
+  }
 }
 `;
 	document.head.appendChild(style);
@@ -356,6 +522,49 @@ function getMountTarget() {
 	return buyContainer.closest(".row") || buyContainer;
 }
 
+let footwearModalCloseTimer: number | null = null;
+let footwearModalReadyFallbackTimer: number | null = null;
+
+function revealFootwearIframe(modal: HTMLElement) {
+	if (footwearModalReadyFallbackTimer !== null) {
+		window.clearTimeout(footwearModalReadyFallbackTimer);
+		footwearModalReadyFallbackTimer = null;
+	}
+	const iframe = modal.querySelector("iframe");
+	const loader = modal.querySelector(".omafit-modal-loader");
+	window.requestAnimationFrame(() => {
+		if (iframe instanceof HTMLIFrameElement) iframe.classList.add("is-ready");
+		if (loader instanceof HTMLElement) loader.classList.add("is-hidden");
+	});
+}
+
+function closeFootwearModal(modal: HTMLElement) {
+	if (modal.hidden || modal.classList.contains("is-closing")) return;
+	if (footwearModalCloseTimer !== null) {
+		window.clearTimeout(footwearModalCloseTimer);
+		footwearModalCloseTimer = null;
+	}
+	const prefersReduced =
+		typeof window.matchMedia === "function" &&
+		window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	const finish = () => {
+		modal.classList.remove("is-open", "is-closing");
+		modal.hidden = true;
+		document.body.style.overflow = "";
+		document.documentElement.style.overflow = "";
+	};
+	if (prefersReduced) {
+		finish();
+		return;
+	}
+	modal.classList.remove("is-open");
+	modal.classList.add("is-closing");
+	footwearModalCloseTimer = window.setTimeout(() => {
+		footwearModalCloseTimer = null;
+		finish();
+	}, 260);
+}
+
 function ensureModal(widgetUrl: string) {
 	let modal = document.getElementById(MODAL_ID);
 	if (!modal) {
@@ -363,21 +572,55 @@ function ensureModal(widgetUrl: string) {
 		modal.id = MODAL_ID;
 		modal.hidden = true;
 		modal.innerHTML = `
-      <div class="omafit-modal-card" role="dialog" aria-modal="true" aria-label="Omafit Cal├ºados">
-        <button type="button" class="omafit-modal-close" aria-label="Fechar">├ù</button>
-        <iframe title="Omafit Cal├ºados" src=""></iframe>
+      <div class="omafit-modal-card" role="dialog" aria-modal="true" aria-label="Omafit Calçados">
+        <button type="button" class="omafit-modal-close" aria-label="Fechar">×</button>
+        <div class="omafit-modal-loader" aria-hidden="true"><span class="omafit-modal-spinner"></span></div>
+        <iframe title="Omafit Calçados" src=""></iframe>
       </div>
     `;
 		document.body.appendChild(modal);
-		modal.addEventListener("click", (event) => {
-			if (event.target === modal) modal.hidden = true;
+		const boundModal = modal;
+		const closeModal = () => closeFootwearModal(boundModal);
+		boundModal.addEventListener("click", (event) => {
+			if (event.target === boundModal) closeModal();
 		});
-		modal.querySelector(".omafit-modal-close")?.addEventListener("click", () => {
-			modal.hidden = true;
+		boundModal.querySelector(".omafit-modal-close")?.addEventListener("click", closeModal);
+		window.addEventListener("keydown", (event) => {
+			if (event.key === "Escape" && !boundModal.hidden) closeModal();
+		});
+		window.addEventListener("message", (event) => {
+			const data = event.data as { type?: string } | null;
+			if (!data || data.type !== "omafit-embed-ready") return;
+			const iframeEl = boundModal.querySelector("iframe");
+			if (iframeEl instanceof HTMLIFrameElement && event.source === iframeEl.contentWindow) {
+				revealFootwearIframe(boundModal);
+			}
 		});
 	}
 	const iframe = modal.querySelector("iframe");
-	if (iframe instanceof HTMLIFrameElement) iframe.src = widgetUrl;
+	const loader = modal.querySelector(".omafit-modal-loader");
+	if (iframe instanceof HTMLIFrameElement) {
+		if (iframe.src !== widgetUrl) {
+			iframe.classList.remove("is-ready");
+			if (loader instanceof HTMLElement) loader.classList.remove("is-hidden");
+			iframe.src = widgetUrl;
+			iframe.addEventListener(
+				"load",
+				() => {
+					if (modal) window.setTimeout(() => revealFootwearIframe(modal), 120);
+				},
+				{ once: true },
+			);
+			if (footwearModalReadyFallbackTimer !== null) {
+				window.clearTimeout(footwearModalReadyFallbackTimer);
+			}
+			footwearModalReadyFallbackTimer = window.setTimeout(() => {
+				if (modal) revealFootwearIframe(modal);
+			}, 3500);
+		} else {
+			revealFootwearIframe(modal);
+		}
+	}
 	return modal;
 }
 
@@ -452,8 +695,20 @@ function renderButton(
 	if (!button) return;
 	button.innerHTML = `<span>${config.link_text || "Ver meu tamanho ideal (calçados)"}</span>`;
 	button.onclick = () => {
+		if (footwearModalCloseTimer !== null) {
+			window.clearTimeout(footwearModalCloseTimer);
+			footwearModalCloseTimer = null;
+		}
 		const modal = ensureModal(widgetUrl);
+		modal.classList.remove("is-closing");
 		modal.hidden = false;
+		document.body.style.overflow = "hidden";
+		document.documentElement.style.overflow = "hidden";
+		window.requestAnimationFrame(() => {
+			window.requestAnimationFrame(() => {
+				modal.classList.add("is-open");
+			});
+		});
 	};
 	debugLog(
 		"render_button_complete",
