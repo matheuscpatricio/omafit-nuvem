@@ -7031,7 +7031,7 @@ const handleSubmit = async (
               >
                 <motion.h3
                   variants={tryonTextStaggerChild}
-                  className="mb-1 text-lg font-semibold text-primary"
+                  className={`mb-1 text-lg font-semibold ${heroChromeActive ? '' : 'text-primary'}`}
                   style={
                     heroChromeActive
                       ? { color: heroOutsideTextColor, textShadow: heroOutsideTextShadow }
@@ -7219,7 +7219,7 @@ const handleSubmit = async (
                 >
                   <motion.h3
                     variants={tryonTextStaggerChild}
-                    className="text-2xl font-semibold text-primary mb-1"
+                    className={`text-2xl font-semibold mb-1 ${heroChromeActive ? '' : 'text-primary'}`}
                     style={
                       heroChromeActive
                         ? { color: heroOutsideTextColor, textShadow: heroOutsideTextShadow }
