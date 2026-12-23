@@ -575,7 +575,7 @@ function ensureModal(widgetUrl: string) {
       <div class="omafit-modal-card" role="dialog" aria-modal="true" aria-label="Omafit Calçados">
         <button type="button" class="omafit-modal-close" aria-label="Fechar">×</button>
         <div class="omafit-modal-loader" aria-hidden="true"><span class="omafit-modal-spinner"></span></div>
-        <iframe title="Omafit Calçados" src=""></iframe>
+        <iframe title="Omafit Calçados" src="" allow="identity-credentials-get; camera *; microphone *; fullscreen *"></iframe>
       </div>
     `;
 		document.body.appendChild(modal);

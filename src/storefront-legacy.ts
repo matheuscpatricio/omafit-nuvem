@@ -1289,7 +1289,7 @@ function ensureModal(widgetUrl: string, iframeContext?: WidgetIframeContext | nu
       <div class="omafit-modal-card" role="dialog" aria-modal="true" aria-label="Omafit">
         <button type="button" class="omafit-modal-close" aria-label="Fechar">×</button>
         <div class="omafit-modal-loader" aria-hidden="true"><span class="omafit-modal-spinner"></span></div>
-        <iframe title="Omafit" src=""></iframe>
+        <iframe title="Omafit" src="" allow="identity-credentials-get; camera *; microphone *; fullscreen *"></iframe>
       </div>
     `;
 		document.body.appendChild(modal);
