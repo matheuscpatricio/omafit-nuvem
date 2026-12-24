@@ -419,6 +419,7 @@ export async function updateShopperPhoneAsync(params: {
   return postShopperAccount<{
     ok: boolean;
     status?: string;
+    shopper?: ShopperSessionSummary | null;
     phone_masked?: string | null;
     message?: string;
   }>({
