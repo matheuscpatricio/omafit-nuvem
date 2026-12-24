@@ -20,6 +20,7 @@ describe("whatsappEmbeddedSignup helpers", () => {
 		});
 		expect(status).toEqual({
 			connected: true,
+			missingWabaId: false,
 			displayPhone: "+55 73 99999-0000",
 			wabaId: "12345",
 			templateStatus: "approved",
