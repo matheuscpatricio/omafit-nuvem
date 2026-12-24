@@ -29,6 +29,7 @@ import {
 	getPlanDefinition as resolvePlanDefinition,
 	normalizePlanId,
 } from "./lib/billing-plans.js";
+import { calculateUsagePercentage } from "./lib/usage-percentage.js";
 import {
 	verifyCatalogSearchSignature,
 	verifyProductByHandleSignature,
@@ -2315,7 +2316,7 @@ async function getSizeCharts(storeId) {
 	const shopKey = getCanonicalShopKey(storeId);
 	try {
 		return await supabaseSelectAll(
-			`size_charts?shop_domain=eq.${encodeURIComponent(shopKey)}&select=*`,
+			`size_charts?shop_domain=eq.${encodeURIComponent(shopKey)}&select=*&order=updated_at.desc&limit=1000`,
 		);
 	} catch (_error) {
 		return [];
@@ -2364,24 +2365,46 @@ function listFootwearCollectionHandles(charts) {
 	return Array.from(set);
 }
 
+function sizeChartRowKey(row) {
+	return `${String(row?.collection_handle ?? "")}|${String(row?.product_handle ?? "")}|${String(row?.gender ?? "")}`;
+}
+
 async function saveSizeCharts(storeId, charts) {
 	const shopKey = getCanonicalShopKey(storeId);
-	await supabaseDelete(`size_charts?shop_domain=eq.${encodeURIComponent(shopKey)}`);
-	if (!Array.isArray(charts) || charts.length === 0) return [];
-	const payload = charts.map((chart) => ({
-		shop_domain: shopKey,
-		collection_handle: chart.collection_handle || "",
-		product_handle: chart.product_handle || "",
-		gender: chart.gender,
-		gender_scope: chart.gender_scope || "both",
-		collection_type: chart.collection_type || "upper",
-		collection_elasticity: chart.collection_elasticity || "structured",
-		measurement_refs: Array.isArray(chart.measurement_refs)
-			? chart.measurement_refs
-			: ["peito", "cintura", "quadril"],
-		sizes: Array.isArray(chart.sizes) ? chart.sizes : [],
-	}));
-	return supabaseUpsert("size_charts", payload);
+	const payload = (Array.isArray(charts) ? charts : [])
+		.map((chart) => ({
+			shop_domain: shopKey,
+			collection_handle: String(chart?.collection_handle || ""),
+			product_handle: String(chart?.product_handle || ""),
+			gender: String(chart?.gender || ""),
+			gender_scope: chart?.gender_scope || "both",
+			collection_type: chart?.collection_type ?? "upper",
+			collection_elasticity: chart?.collection_elasticity ?? "structured",
+			measurement_refs: Array.isArray(chart?.measurement_refs)
+				? chart.measurement_refs
+				: ["peito", "cintura", "quadril"],
+			sizes: Array.isArray(chart?.sizes) ? chart.sizes : [],
+		}))
+		.filter((row) => row.gender && row.sizes.length > 0);
+
+	if (payload.length > 0) {
+		await supabaseUpsert("size_charts", payload, {
+			onConflict: "shop_domain,collection_handle,product_handle,gender",
+		});
+	}
+
+	const keepKeys = new Set(payload.map(sizeChartRowKey));
+	const existing = await getSizeCharts(storeId);
+	const orphanIds = existing
+		.filter((row) => !keepKeys.has(sizeChartRowKey(row)))
+		.map((row) => row.id)
+		.filter(Boolean);
+	for (let i = 0; i < orphanIds.length; i += 50) {
+		const batch = orphanIds.slice(i, i + 50).map((id) => encodeURIComponent(String(id))).join(",");
+		await supabaseDelete(`size_charts?id=in.(${batch})`);
+	}
+
+	return getSizeCharts(storeId);
 }
 
 function toUsageSummary(shopRecord) {
@@ -2414,10 +2437,11 @@ function toUsageSummary(shopRecord) {
 		extraImages,
 		pricePerExtraImage,
 		currency: shopRecord?.currency || planDef.currency,
-		percentage:
-			isEnterprise || imagesIncluded <= 0
-				? 0
-				: Math.min(100, Math.round((imagesUsed / imagesIncluded) * 100)),
+		...(() => {
+			if (isEnterprise) return { percentage: 0, percentageLabel: "0%" };
+			const calc = calculateUsagePercentage(imagesUsed, imagesIncluded, isOnDemand);
+			return { percentage: calc.percentage, percentageLabel: calc.percentageLabel };
+		})(),
 		unlimited: isEnterprise,
 		pendingOverageAmount,
 		pendingOverageUnits,
@@ -3968,7 +3992,16 @@ async function handleApi(req, res, reqUrl) {
 			return true;
 		}
 		try {
-			const products = await listStoreProducts(session, nuvemshopApi);
+			const allProducts = await listStoreProducts(session, nuvemshopApi);
+			const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
+			const products = q
+				? allProducts.filter(
+						(p) =>
+							String(p.title || "").toLowerCase().includes(q) ||
+							String(p.handle || "").toLowerCase().includes(q) ||
+							String(p.id || "").toLowerCase().includes(q),
+				  )
+				: allProducts;
 			sendJson(res, 200, { products });
 		} catch (error) {
 			sendJson(res, 500, { error: error.message || "Nao foi possivel carregar produtos." });
@@ -4628,7 +4661,7 @@ async function handleApi(req, res, reqUrl) {
 			try {
 				const payload = await readJsonBody(req);
 				const charts = await saveSizeCharts(storeContext.storeId, payload.charts || []);
-				sendJson(res, 200, { charts });
+				sendJson(res, 200, { ok: true, charts });
 			} catch (error) {
 				sendJson(res, 500, { error: error.message || "Nao foi possivel salvar as tabelas." });
 			}
