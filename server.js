@@ -4221,15 +4221,25 @@ async function handleApi(req, res, reqUrl) {
 		return true;
 	}
 
-	if (pathname === "/api/whatsapp/catalog-products" && method === "POST") {
-		const rawBuf = await readRequestBody(req);
-		const bodyText = rawBuf.length ? rawBuf.toString("utf8") : "";
+	if (pathname === "/api/whatsapp/catalog-products" && (method === "GET" || method === "POST")) {
+		let bodyText = "";
 		let payload = {};
-		try {
-			payload = bodyText ? JSON.parse(bodyText) : {};
-		} catch {
-			sendJson(res, 400, { error: "Invalid JSON" });
-			return true;
+		if (method === "POST") {
+			const rawBuf = await readRequestBody(req);
+			bodyText = rawBuf.length ? rawBuf.toString("utf8") : "";
+			try {
+				payload = bodyText ? JSON.parse(bodyText) : {};
+			} catch {
+				sendJson(res, 400, { error: "Invalid JSON" });
+				return true;
+			}
+		} else {
+			const handlesParam = String(url.searchParams.get("collection_handles") || "").trim();
+			payload = {
+				collection_handles: handlesParam ? handlesParam.split(",").map((s) => s.trim()).filter(Boolean) : [],
+				limit: url.searchParams.get("limit") || undefined,
+				q: url.searchParams.get("q") || url.searchParams.get("query") || "",
+			};
 		}
 
 		// Allow either HMAC server-to-server call from whatsapp-admin edge function or authenticated admin session
