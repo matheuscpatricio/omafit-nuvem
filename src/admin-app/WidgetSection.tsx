@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { hasGrowthPlusPlan } from "../../lib/billing-growth-plus.js";
 import type { OmafitCollection, OmafitWidgetConfig } from "../shared/models";
 import {
@@ -68,6 +68,18 @@ export function WidgetSection({
 		? Math.max(0, Math.min(40, Number(config.cta_button_border_radius)))
 		: 40;
 	const previewText = config.link_text || t("widget.defaultLinkText");
+	useEffect(() => {
+		if (typeof document === "undefined" || config.font_mode !== "omafit") return;
+		const linkId = "omafit-admin-preview-font-plus-jakarta-sans";
+		if (document.getElementById(linkId)) return;
+		const linkEl = document.createElement("link");
+		linkEl.id = linkId;
+		linkEl.rel = "stylesheet";
+		linkEl.href = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap";
+		document.head.appendChild(linkEl);
+	}, [config.font_mode]);
+
+	const previewFontFamily = config.font_mode === "omafit" ? "'Plus Jakarta Sans', sans-serif" : "inherit";
 	const previewColor = config.primary_color || "#810707";
 	const isButton = config.cta_type === "button";
 
@@ -149,6 +161,29 @@ export function WidgetSection({
 								<span style={subtleTextStyle}>{t("widget.ctaButtonRadiusHelp")}</span>
 							</label>
 						) : null}
+					</div>
+
+					<div style={{ display: "grid", gap: 10 }}>
+						<span style={{ ...labelStyle, gap: 0 }}>{t("widget.fontModeLabel")}</span>
+						<span style={subtleTextStyle}>{t("widget.fontModeHelp")}</span>
+						{[
+							{ id: "store" as const, label: t("widget.fontModeStore") },
+							{ id: "omafit" as const, label: t("widget.fontModeOmafit") },
+						].map((option) => (
+							<label key={option.id} style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 14 }}>
+								<input
+									type="radio"
+									name="font_mode"
+									checked={
+										option.id === "omafit"
+											? config.font_mode === "omafit"
+											: config.font_mode !== "omafit"
+									}
+									onChange={() => onChange({ ...config, font_mode: option.id })}
+								/>
+								<span>{option.label}</span>
+							</label>
+						))}
 					</div>
 
 					<div style={{ display: "grid", gap: 10 }}>
@@ -367,7 +402,7 @@ export function WidgetSection({
 							<button
 								type="button"
 								style={{
-									fontFamily: "inherit",
+									fontFamily: previewFontFamily,
 									display: "inline-flex",
 									alignItems: "center",
 									justifyContent: "center",
@@ -392,7 +427,7 @@ export function WidgetSection({
 								href="#"
 								onClick={(event) => event.preventDefault()}
 								style={{
-									fontFamily: "inherit",
+									fontFamily: previewFontFamily,
 									color: previewColor,
 									textDecoration: "underline",
 									textUnderlineOffset: 3,

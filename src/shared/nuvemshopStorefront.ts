@@ -6,7 +6,7 @@ import {
 } from "./categoryExclusion";
 import { getStorefrontAppBaseUrl } from "./omafitAppBaseUrl";
 import { getOrCreateShopperDeviceId } from "./shopperDeviceId";
-import { getStorefrontFontFamily, sanitizeFontFamilyForCss } from "./storeFont";
+import { resolveStorefrontWidgetFont } from "./storeFont";
 import { readStorefrontCategoryTokensFromDom } from "./storefrontCategoryDom";
 import {
 	normalizeChartHandle,
@@ -26,6 +26,7 @@ export type StorefrontConfig = {
 	tryon_layout_background_image?: string | null;
 	tryon_enabled?: boolean;
 	font_family?: string | null;
+	font_mode?: "store" | "omafit" | string | null;
 };
 
 export type StorefrontBootstrap = {
@@ -372,9 +373,7 @@ export function buildWidgetUrl(
 		config.tryon_layout === "hero" || config.tryon_layout === "sidebar"
 			? config.tryon_layout
 			: "default";
-	const storeFont = sanitizeFontFamilyForCss(
-		String(config.font_family || "").trim() || getStorefrontFontFamily(),
-	);
+	const storeFont = resolveStorefrontWidgetFont(config.font_mode, config.font_family);
 	const shopDomain = `nuvemshop/${state.store.id}`;
 	const storeName = String(state.store.name || state.store.domain || "Omafit");
 	const shopperDeviceId = getOrCreateShopperDeviceId();

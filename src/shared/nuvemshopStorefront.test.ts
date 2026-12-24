@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import {
 	buildStorefrontConfigEndpoint,
+	buildWidgetUrl,
 	collectionHandleFromUrl,
 	findVariantByRecommendedSize,
 	getStorefrontCtaSlot,
@@ -110,5 +111,52 @@ describe("nuvemshopStorefront", () => {
 		expect(shouldUseStorefrontSdk(bootstrap)).toBe(true);
 		expect(shouldUseStorefrontSdk({ ...bootstrap, storefront_sdk_enabled: false })).toBe(false);
 		expect(isPatagoniaStorefrontTheme("Patagonia")).toBe(true);
+	});
+
+	it("sets Plus Jakarta Sans when font_mode is omafit and preserves store font when font_mode is store", () => {
+		const fakeNube = {
+			getState: () => ({
+				store: { id: 42, domain: "minhaloja.lojavirtualnuvem.com.br", name: "Minha Loja", language: "pt", currency: "BRL" },
+				location: {
+					url: "https://minhaloja.lojavirtualnuvem.com.br/produtos/camiseta",
+					page: {
+					type: "product",
+					data: {
+						product: {
+							id: 99,
+							name: { pt: "Camiseta" },
+							variants: [{ id: 100 }],
+							images: [{ src: "https://cdn.example.com/p.jpg" }],
+							categories: [],
+						},
+					},
+				},
+				},
+			}),
+		} as never;
+
+		const omafitUrl = new URL(
+			buildWidgetUrl("https://app.example.com/widget.html", fakeNube, {
+					link_text: "Provar",
+					widget_enabled: true,
+					excluded_collections: [],
+					font_mode: "omafit",
+					font_family: "\"Playfair Display\", serif",
+				}, "", "wgt_pub_1", "growth", false),
+		);
+		expect(omafitUrl.searchParams.get("fontFamily")).toBe("Plus Jakarta Sans");
+		expect(omafitUrl.searchParams.get("store_font")).toBe("Plus Jakarta Sans");
+
+		const storeUrl = new URL(
+			buildWidgetUrl("https://app.example.com/widget.html", fakeNube, {
+					link_text: "Provar",
+					widget_enabled: true,
+					excluded_collections: [],
+					font_mode: "store",
+					font_family: "\"Montserrat\", sans-serif",
+				}, "", "wgt_pub_1", "growth", false),
+		);
+		expect(storeUrl.searchParams.get("fontFamily")).toBe("\"Montserrat\", sans-serif");
+		expect(storeUrl.searchParams.get("store_font")).toBe("\"Montserrat\", sans-serif");
 	});
 });

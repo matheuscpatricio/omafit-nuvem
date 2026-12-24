@@ -148,6 +148,7 @@ function defaultWidgetConfig(locale: string): OmafitWidgetConfig {
 		cta_button_border_radius: 40,
 		tryon_layout: "default",
 		tryon_layout_background_image: "",
+		font_mode: "store",
 	};
 }
 

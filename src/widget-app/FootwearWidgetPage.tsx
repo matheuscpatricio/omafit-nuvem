@@ -145,8 +145,28 @@ export function FootwearWidgetPage() {
 		sanitizeFontFamilyForCss(params.storeFont) || "",
 	);
 
+	const [fontMode, setFontMode] = useState<"store" | "omafit">(
+		storeFontFamily === OMAFIT_DEFAULT_FONT_FAMILY ? "omafit" : "store",
+	);
+
 	useLayoutEffect(() => {
-		const stack = storeFontFamily ? storeFontFamily : OMAFIT_WIDGET_FONT_FALLBACK;
+		const trimmed = storeFontFamily.trim();
+		if (trimmed && !trimmed.includes(",")) {
+			const linkId = "omafit-footwear-google-font";
+			const googleName = trimmed.replace(/ /g, "+");
+			const href = `https://fonts.googleapis.com/css2?family=${googleName}:wght@300;400;500;600;700&display=swap`;
+			let linkEl = document.getElementById(linkId) as HTMLLinkElement | null;
+			if (!linkEl) {
+				linkEl = document.createElement("link");
+				linkEl.id = linkId;
+				linkEl.rel = "stylesheet";
+				document.head.appendChild(linkEl);
+			}
+			if (linkEl.href !== href) linkEl.href = href;
+			document.documentElement.style.setProperty("--omafit-store-font", `'${trimmed}', sans-serif`);
+			return;
+		}
+		const stack = trimmed ? trimmed : OMAFIT_WIDGET_FONT_FALLBACK;
 		document.documentElement.style.setProperty("--omafit-store-font", stack);
 	}, [storeFontFamily]);
 
@@ -171,6 +191,11 @@ export function FootwearWidgetPage() {
 					if (config.admin_locale) {
 						setLanguage(detectWidgetLanguage(String(config.admin_locale)));
 					}
+					const resolvedMode = normalizeWidgetFontMode((config as Record<string, unknown>).font_mode);
+					setFontMode(resolvedMode);
+					if (resolvedMode === "omafit") {
+						setStoreFontFamily(OMAFIT_DEFAULT_FONT_FAMILY);
+					}
 				}
 				if (configPayload?.publicId) {
 					setPublicId(String(configPayload.publicId));
@@ -188,12 +213,13 @@ export function FootwearWidgetPage() {
 	useEffect(() => {
 		const handleMessage = (event: MessageEvent) => {
 			if (event.data?.type !== "omafit-store-font") return;
+			if (fontMode === "omafit") return;
 			const next = sanitizeFontFamilyForCss(String(event.data.fontFamily || ""));
 			if (next) setStoreFontFamily(next);
 		};
 		window.addEventListener("message", handleMessage);
 		return () => window.removeEventListener("message", handleMessage);
-	}, []);
+	}, [fontMode]);
 
 	const selectedChart = useMemo(
 		() => pickFootwearChart(charts, params.collectionHandle, params.productHandle),
