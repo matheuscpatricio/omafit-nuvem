@@ -50,10 +50,15 @@ type ReengagementResponse = {
 	settings?: {
 		whatsappAutoEnabled?: boolean;
 		whatsapp_auto_enabled?: boolean;
+		captureEmailEnabled?: boolean;
+		capture_email_enabled?: boolean;
+		captureWhatsappEnabled?: boolean;
+		capture_whatsapp_enabled?: boolean;
 		abandonmentWindowMinutes?: number;
 		abandonment_window_minutes?: number;
 		abandonmentWindowHours?: number;
 	};
+	emailItems?: RecoveryItem[];
 	whatsappItems?: RecoveryItem[];
 };
 
@@ -128,7 +133,11 @@ export function TryOnMarketingSection({
 	const [connection, setConnection] = useState<WhatsappConnectionStatus>(() => normalizeWhatsappConnectionStatus(null));
 	const [connectingEmbedded, setConnectingEmbedded] = useState(false);
 	const [syncingTemplate, setSyncingTemplate] = useState(false);
+	const [recoveryTab, setRecoveryTab] = useState<"email" | "whatsapp">("email");
+	const [emailRecoveryItems, setEmailRecoveryItems] = useState<RecoveryItem[]>([]);
 	const [recoveryItems, setRecoveryItems] = useState<RecoveryItem[]>([]);
+	const [captureEmailEnabled, setCaptureEmailEnabled] = useState(true);
+	const [captureWhatsappEnabled, setCaptureWhatsappEnabled] = useState(true);
 	const [whatsappAutoEnabled, setWhatsappAutoEnabled] = useState(false);
 	const [abandonmentWindowMinutes, setAbandonmentWindowMinutes] = useState<number>(60);
 	const [savingAutoToggle, setSavingAutoToggle] = useState(false);
@@ -163,7 +172,14 @@ export function TryOnMarketingSection({
 			setMetrics(met);
 			setCampaigns(campRes.campaigns || []);
 			if (reengRes) {
+				setEmailRecoveryItems(Array.isArray(reengRes.emailItems) ? reengRes.emailItems : []);
 				setRecoveryItems(Array.isArray(reengRes.whatsappItems) ? reengRes.whatsappItems : []);
+				setCaptureEmailEnabled(
+					(reengRes.settings?.captureEmailEnabled ?? reengRes.settings?.capture_email_enabled) !== false,
+				);
+				setCaptureWhatsappEnabled(
+					(reengRes.settings?.captureWhatsappEnabled ?? reengRes.settings?.capture_whatsapp_enabled) !== false,
+				);
 				setWhatsappAutoEnabled(
 					Boolean(reengRes.settings?.whatsappAutoEnabled ?? reengRes.settings?.whatsapp_auto_enabled),
 				);
@@ -276,11 +292,24 @@ export function TryOnMarketingSection({
 		}
 	};
 
-	const saveRecoverySettings = async (nextAuto: boolean, nextWindowMinutes: number) => {
+	const saveRecoverySettings = async (overrides: {
+		whatsappAutoEnabled?: boolean;
+		abandonmentWindowMinutes?: number;
+		captureEmailEnabled?: boolean;
+		captureWhatsappEnabled?: boolean;
+	}) => {
 		const prevAuto = whatsappAutoEnabled;
 		const prevWindow = abandonmentWindowMinutes;
+		const prevCaptureEmail = captureEmailEnabled;
+		const prevCaptureWhatsapp = captureWhatsappEnabled;
+		const nextAuto = overrides.whatsappAutoEnabled ?? whatsappAutoEnabled;
+		const nextWindowMinutes = overrides.abandonmentWindowMinutes ?? abandonmentWindowMinutes;
+		const nextCaptureEmail = overrides.captureEmailEnabled ?? captureEmailEnabled;
+		const nextCaptureWhatsapp = overrides.captureWhatsappEnabled ?? captureWhatsappEnabled;
 		setWhatsappAutoEnabled(nextAuto);
 		setAbandonmentWindowMinutes(nextWindowMinutes);
+		setCaptureEmailEnabled(nextCaptureEmail);
+		setCaptureWhatsappEnabled(nextCaptureWhatsapp);
 		setSavingAutoToggle(true);
 		try {
 			await fetchJson(withStoreQuery("/api/reengagement/settings"), {
@@ -289,12 +318,16 @@ export function TryOnMarketingSection({
 				body: JSON.stringify({
 					whatsappAutoEnabled: nextAuto,
 					abandonmentWindowMinutes: nextWindowMinutes,
+					captureEmailEnabled: nextCaptureEmail,
+					captureWhatsappEnabled: nextCaptureWhatsapp,
 				}),
 			});
 			onNotice(t("tryOnMarketing.recoverySettingsSaved"));
 		} catch (error) {
 			setWhatsappAutoEnabled(prevAuto);
 			setAbandonmentWindowMinutes(prevWindow);
+			setCaptureEmailEnabled(prevCaptureEmail);
+			setCaptureWhatsappEnabled(prevCaptureWhatsapp);
 			onError(error instanceof Error ? error.message : t("feedback.error"));
 		} finally {
 			setSavingAutoToggle(false);
@@ -567,6 +600,81 @@ export function TryOnMarketingSection({
 			<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
 				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
 					<strong>{t("tryOnMarketing.recoveryTitle")}</strong>
+					<div style={{ display: "flex", gap: 6 }}>
+						<button
+							type="button"
+							className={recoveryTab === "email" ? "omafit-admin-btn omafit-admin-btn--primary" : "omafit-admin-btn omafit-admin-btn--secondary"}
+							onClick={() => setRecoveryTab("email")}
+						>
+							{t("tryOnMarketing.tabEmail")}
+						</button>
+						<button
+							type="button"
+							className={recoveryTab === "whatsapp" ? "omafit-admin-btn omafit-admin-btn--primary" : "omafit-admin-btn omafit-admin-btn--secondary"}
+							onClick={() => setRecoveryTab("whatsapp")}
+						>
+							{t("tryOnMarketing.tabWhatsapp")}
+						</button>
+					</div>
+				</div>
+				{recoveryTab === "email" ? (
+					<div style={{ display: "grid", gap: 12 }}>
+						<label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer" }}>
+							<input
+								type="checkbox"
+								checked={captureEmailEnabled}
+								disabled={savingAutoToggle}
+								onChange={(e) => void saveRecoverySettings({ captureEmailEnabled: e.target.checked })}
+								style={{ marginTop: 3 }}
+							/>
+							<span>
+								<strong style={{ display: "block", fontSize: 13 }}>{t("tryOnMarketing.captureEmailLabel")}</strong>
+								<span style={{ ...subtleTextStyle, fontSize: 12 }}>{t("tryOnMarketing.captureEmailHelp")}</span>
+							</span>
+						</label>
+						{emailRecoveryItems.length > 0 ? (
+							<div style={{ display: "grid", gap: 8 }}>
+								{emailRecoveryItems.map((item) => (
+									<div
+										key={item.id}
+										style={{
+											display: "flex",
+											justifyContent: "space-between",
+											alignItems: "center",
+											gap: 10,
+											flexWrap: "wrap",
+											padding: "10px 12px",
+											borderRadius: 10,
+											background: "rgba(0,0,0,0.03)",
+										}}
+									>
+										<strong style={{ fontSize: 13 }}>
+											{item.contactMasked || "—"} · {item.productTitle || "—"}
+											{item.recommendedSize && item.recommendedSize !== "—" ? ` (${item.recommendedSize})` : ""}
+										</strong>
+									</div>
+								))}
+							</div>
+						) : (
+							<span style={subtleTextStyle}>{t("tryOnMarketing.recoveryEmptyEmail")}</span>
+						)}
+					</div>
+				) : (
+				<>
+				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+					<label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer" }}>
+						<input
+							type="checkbox"
+							checked={captureWhatsappEnabled}
+							disabled={savingAutoToggle}
+							onChange={(e) => void saveRecoverySettings({ captureWhatsappEnabled: e.target.checked })}
+							style={{ marginTop: 3 }}
+						/>
+						<span>
+							<strong style={{ display: "block", fontSize: 13 }}>{t("tryOnMarketing.captureWhatsappLabel")}</strong>
+							<span style={{ ...subtleTextStyle, fontSize: 12 }}>{t("tryOnMarketing.captureWhatsappHelp")}</span>
+						</span>
+					</label>
 					<span
 						style={{
 							padding: "3px 10px",
@@ -585,7 +693,7 @@ export function TryOnMarketingSection({
 						type="checkbox"
 						checked={whatsappAutoEnabled}
 						disabled={!metaApiReady || savingAutoToggle}
-						onChange={(e) => void saveRecoverySettings(e.target.checked, abandonmentWindowMinutes)}
+						onChange={(e) => void saveRecoverySettings({ whatsappAutoEnabled: e.target.checked })}
 						style={{ marginTop: 3 }}
 					/>
 					<span>
@@ -601,7 +709,7 @@ export function TryOnMarketingSection({
 						className="omafit-admin-select"
 						value={String(abandonmentWindowMinutes)}
 						disabled={savingAutoToggle}
-						onChange={(e) => void saveRecoverySettings(whatsappAutoEnabled, Number(e.target.value) || 60)}
+						onChange={(e) => void saveRecoverySettings({ abandonmentWindowMinutes: Number(e.target.value) || 60 })}
 					>
 						<option value="5">{t("tryOnMarketing.window5m")}</option>
 						<option value="15">{t("tryOnMarketing.window15m")}</option>
@@ -680,6 +788,8 @@ export function TryOnMarketingSection({
 					</div>
 				) : (
 					<span style={subtleTextStyle}>{t("tryOnMarketing.recoveryEmpty")}</span>
+				)}
+				</>
 				)}
 			</div>
 

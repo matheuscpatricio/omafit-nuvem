@@ -493,6 +493,8 @@ export function WidgetPage() {
   });
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [selectedVariantOptions, setSelectedVariantOptions] = useState<Record<string, string>>({});
+  const [captureEmailEnabled, setCaptureEmailEnabled] = useState<boolean | undefined>(undefined);
+  const [captureWhatsappEnabled, setCaptureWhatsappEnabled] = useState<boolean | undefined>(undefined);
   const [tryonEnabledOverride, setTryonEnabledOverride] = useState<boolean | undefined>(() =>
     parseTryonEnabledUrlParam()
   );
@@ -1090,6 +1092,22 @@ export function WidgetPage() {
         } else if (typeof config.tryonEnabled === 'boolean') {
           setTryonEnabledOverride(config.tryonEnabled);
         }
+        const cfgCaptureEmail =
+          config.captureEmailEnabled ??
+          config.capture_email_enabled ??
+          json?.captureEmailEnabled ??
+          json?.capture_email_enabled;
+        if (typeof cfgCaptureEmail === 'boolean') {
+          setCaptureEmailEnabled(cfgCaptureEmail);
+        }
+        const cfgCaptureWhatsapp =
+          config.captureWhatsappEnabled ??
+          config.capture_whatsapp_enabled ??
+          json?.captureWhatsappEnabled ??
+          json?.capture_whatsapp_enabled;
+        if (typeof cfgCaptureWhatsapp === 'boolean') {
+          setCaptureWhatsappEnabled(cfgCaptureWhatsapp);
+        }
       })
       .catch(() => null);
   }, []);
@@ -1539,6 +1557,8 @@ export function WidgetPage() {
           selectedVariantId={selectedVariantId}
           selectedVariantOptions={selectedVariantOptions}
           tryonEnabled={tryonEnabledOverride}
+          captureEmailEnabled={captureEmailEnabled}
+          captureWhatsappEnabled={captureWhatsappEnabled}
           tryonLayoutOverride={undefined}
           tryonLayoutBackgroundImage={tryonLayoutBackgroundImage}
           onTryonLayoutChange={handleTryonLayoutChange}
