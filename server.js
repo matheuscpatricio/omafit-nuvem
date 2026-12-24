@@ -54,6 +54,12 @@ import {
 } from "./lib/nuvemshop-store-records.js";
 import { forwardWhatsappAdminRequest } from "./lib/whatsapp-proxy.js";
 import {
+	getReengagementAdminState,
+	saveReengagementSettings,
+	sendWhatsappReengagement,
+	runAutoWhatsappReengagement,
+} from "./lib/reengagement.js";
+import {
 	buildHomologacaoReadinessReport,
 	fetchStorefrontWidgetConfig,
 } from "./lib/homologacao-readiness.js";
@@ -4182,6 +4188,94 @@ async function handleApi(req, res, reqUrl) {
 			sendJson(res, status, json);
 		} catch (error) {
 			sendJson(res, 500, { error: error.message || "whatsapp_proxy_failed" });
+		}
+		return true;
+	}
+
+	if (pathname === "/api/reengagement/auto-dispatch" && method === "POST") {
+		const expectedSecret = String(
+			process.env.OMAFIT_REENGAGEMENT_CRON_SECRET ||
+				process.env.OMAFIT_WHATSAPP_PROXY_SECRET ||
+				"",
+		).trim();
+		if (!expectedSecret) {
+			sendJson(res, 503, { error: "cron_secret_not_configured" });
+			return true;
+		}
+		const authHeader = String(req.headers.authorization || "");
+		const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+		const provided = bearer || String(req.headers["x-omafit-cron-secret"] || "").trim();
+		const bufA = Buffer.from(provided, "utf8");
+		const bufB = Buffer.from(expectedSecret, "utf8");
+		if (!bufA.length || bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
+			sendJson(res, 401, { error: "unauthorized" });
+			return true;
+		}
+		try {
+			const payload = (await readJsonBody(req)) || {};
+			const result = await runAutoWhatsappReengagement({
+				storeKey: payload.storeKey ? String(payload.storeKey) : null,
+				limitPerShop: payload.limitPerShop ? Number(payload.limitPerShop) : 50,
+			});
+			sendJson(res, result.ok ? 200 : 500, result);
+		} catch (error) {
+			sendJson(res, 500, { error: error.message || "auto_dispatch_failed" });
+		}
+		return true;
+	}
+
+	if (pathname === "/api/reengagement" || pathname.startsWith("/api/reengagement/")) {
+		if (!session || !storeContext.storeId) {
+			sendJson(res, 401, { error: "unauthorized" });
+			return true;
+		}
+		const shopRecord = await loadLegacyShopRecord(storeContext.storeId, storeContext.storeUrl);
+		const storeKey = getCanonicalShopKey(storeContext.storeId);
+		const allowed = isWhatsappPilotRestrictionActive()
+			? isStoreWhatsappPilotAllowed(storeKey)
+			: hasStylistConsultantAccess(normalizePlanId(shopRecord?.plan || "ondemand"));
+		if (!allowed) {
+			sendJson(res, 403, {
+				error: "plan_required",
+				hint: whatsappMarketingAccessDeniedHint(),
+			});
+			return true;
+		}
+		try {
+			if (method === "GET" && (pathname === "/api/reengagement" || pathname === "/api/reengagement/state")) {
+				const periodDays = url.searchParams.get("period") || "30";
+				const statusFilter = url.searchParams.get("status") || "all";
+				const state = await getReengagementAdminState(storeKey, {
+					periodDays: periodDays === "all" ? "all" : Number(periodDays) || 30,
+					status: statusFilter,
+				});
+				sendJson(res, 200, state);
+				return true;
+			}
+			if (method === "POST" && pathname === "/api/reengagement/settings") {
+				const payload = (await readJsonBody(req)) || {};
+				const result = await saveReengagementSettings(storeKey, payload);
+				sendJson(res, result.ok ? 200 : 400, result);
+				return true;
+			}
+			if (method === "POST" && pathname === "/api/reengagement/send") {
+				const payload = (await readJsonBody(req)) || {};
+				const result = await sendWhatsappReengagement({
+					storeKey,
+					abandonedTryonId: String(payload.abandonedTryonId || ""),
+					deliveryMode: String(payload.deliveryMode || "manual"),
+					message: String(payload.message || ""),
+					couponCode: String(payload.couponCode || ""),
+					confirmResend: Boolean(payload.confirmResend),
+					sentBy: storeKey,
+					appUrl: String(process.env.APP_URL || "").replace(/\/$/, ""),
+				});
+				sendJson(res, result.ok ? 200 : 400, result);
+				return true;
+			}
+			sendJson(res, 404, { error: "not_found" });
+		} catch (error) {
+			sendJson(res, 500, { error: error.message || "reengagement_failed" });
 		}
 		return true;
 	}
