@@ -2,6 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { authorizedFetch } from "./adminFetch";
 import { brandColors, cardStyle, subtleTextStyle } from "./adminUi";
 import { useI18n } from "./i18n";
+import {
+	DEFAULT_RECOVERY_TEMPLATE_NAME,
+	type TemplateStatus,
+	type WhatsappConnectionStatus,
+	getWhatsappRecoveryMode,
+	launchMetaEmbeddedSignup,
+	normalizeDeliveryStatus,
+	normalizeWhatsappConnectionStatus,
+} from "./whatsappEmbeddedSignup";
 
 const META_WHATSAPP_MANAGER_URL = "https://business.facebook.com/wa/manage/home/";
 const WHATSAPP_MESSAGE_PRICE_USD = 0.07;
@@ -23,6 +32,55 @@ type PreviewResponse = {
 };
 
 type CampaignMode = "personalized_tryon" | "existing_tryon";
+
+type RecoveryItem = {
+	id: string;
+	contactMasked?: string;
+	productTitle?: string;
+	recommendedSize?: string;
+	status?: string;
+	deliveryStatus?: string | null;
+	lastDeliveryStatus?: string | null;
+	lastSentAt?: string | null;
+	eligible?: boolean;
+	canResendWithConfirm?: boolean;
+};
+
+type ReengagementResponse = {
+	settings?: {
+		whatsappAutoEnabled?: boolean;
+		whatsapp_auto_enabled?: boolean;
+		abandonmentWindowMinutes?: number;
+		abandonment_window_minutes?: number;
+		abandonmentWindowHours?: number;
+	};
+	whatsappItems?: RecoveryItem[];
+};
+
+function templateStatusPill(status: TemplateStatus, t: (key: string) => string) {
+	const map: Record<TemplateStatus, { label: string; bg: string; color: string }> = {
+		approved: { label: t("tryOnMarketing.templateApproved"), bg: "#dcfce7", color: "#15803d" },
+		pending: { label: t("tryOnMarketing.templatePending"), bg: "#fef3c7", color: "#92400e" },
+		rejected: { label: t("tryOnMarketing.templateRejected"), bg: "#fee2e2", color: "#b91c1c" },
+		not_created: { label: t("tryOnMarketing.templateNotCreated"), bg: "rgba(0,0,0,0.06)", color: "#4b5563" },
+	};
+	const pill = map[status];
+	return (
+		<span
+			style={{
+				display: "inline-block",
+				padding: "2px 8px",
+				borderRadius: 999,
+				fontSize: 12,
+				fontWeight: 600,
+				background: pill.bg,
+				color: pill.color,
+			}}
+		>
+			{pill.label}
+		</span>
+	);
+}
 
 type CampaignRow = {
 	id: string;
@@ -67,7 +125,14 @@ export function TryOnMarketingSection({
 }: Props) {
 	const { t } = useI18n();
 	const [loading, setLoading] = useState(true);
-	const [connection, setConnection] = useState<{ connected?: boolean; display_phone?: string } | null>(null);
+	const [connection, setConnection] = useState<WhatsappConnectionStatus>(() => normalizeWhatsappConnectionStatus(null));
+	const [connectingEmbedded, setConnectingEmbedded] = useState(false);
+	const [syncingTemplate, setSyncingTemplate] = useState(false);
+	const [recoveryItems, setRecoveryItems] = useState<RecoveryItem[]>([]);
+	const [whatsappAutoEnabled, setWhatsappAutoEnabled] = useState(false);
+	const [abandonmentWindowMinutes, setAbandonmentWindowMinutes] = useState<number>(60);
+	const [savingAutoToggle, setSavingAutoToggle] = useState(false);
+	const [sendingRecoveryId, setSendingRecoveryId] = useState<string | null>(null);
 	const [metrics, setMetrics] = useState<Record<string, number> | null>(null);
 	const [phoneNumberId, setPhoneNumberId] = useState("");
 	const [accessToken, setAccessToken] = useState("");
@@ -84,16 +149,31 @@ export function TryOnMarketingSection({
 	const load = useCallback(async () => {
 		setLoading(true);
 		try {
-			const [conn, met, campRes] = await Promise.all([
-				fetchJson<{ connected?: boolean; display_phone?: string }>(withStoreQuery("/api/whatsapp/connection")),
+			const [conn, met, campRes, reengRes] = await Promise.all([
+				fetchJson<Record<string, unknown>>(withStoreQuery("/api/whatsapp/connection")),
 				fetchJson<Record<string, number>>(withStoreQuery("/api/whatsapp/metrics")),
 				fetchJson<{ campaigns?: CampaignRow[] }>(withStoreQuery("/api/whatsapp/campaigns")).catch(() => ({
 					campaigns: [],
 				})),
+				fetchJson<ReengagementResponse>(withStoreQuery("/api/reengagement")).catch(() => null),
 			]);
-			setConnection(conn);
+			const normalizedConn = normalizeWhatsappConnectionStatus(conn);
+			setConnection(normalizedConn);
+			if (normalizedConn.wabaId) setWabaId((prev) => prev || normalizedConn.wabaId || "");
 			setMetrics(met);
 			setCampaigns(campRes.campaigns || []);
+			if (reengRes) {
+				setRecoveryItems(Array.isArray(reengRes.whatsappItems) ? reengRes.whatsappItems : []);
+				setWhatsappAutoEnabled(
+					Boolean(reengRes.settings?.whatsappAutoEnabled ?? reengRes.settings?.whatsapp_auto_enabled),
+				);
+				const mins = Number(
+					reengRes.settings?.abandonmentWindowMinutes ??
+						reengRes.settings?.abandonment_window_minutes ??
+						(reengRes.settings?.abandonmentWindowHours ? Number(reengRes.settings.abandonmentWindowHours) * 60 : 60),
+				);
+				if (Number.isFinite(mins) && mins > 0) setAbandonmentWindowMinutes(mins);
+			}
 		} catch (error) {
 			onError(error instanceof Error ? error.message : t("tryOnMarketing.loadError"));
 		} finally {
@@ -106,10 +186,10 @@ export function TryOnMarketingSection({
 	}, [load, planLocked]);
 
 	useEffect(() => {
-		if (!connection?.connected) {
+		if (!connection.connected && !connection.embeddedSignupReady) {
 			setShowConnectionForm(true);
 		}
-	}, [connection?.connected]);
+	}, [connection.connected, connection.embeddedSignupReady]);
 
 	if (planLocked) {
 		return (
@@ -125,6 +205,8 @@ export function TryOnMarketingSection({
 		);
 	}
 
+	const metaApiReady = getWhatsappRecoveryMode(connection) === "meta";
+
 	const connect = async () => {
 		try {
 			await fetchJson(withStoreQuery("/api/whatsapp/connect"), {
@@ -136,11 +218,117 @@ export function TryOnMarketingSection({
 					waba_id: wabaId || null,
 				}),
 			});
+			setAccessToken("");
 			onNotice(t("tryOnMarketing.connectSuccess"));
 			setShowConnectionForm(false);
 			await load();
 		} catch (error) {
 			onError(error instanceof Error ? error.message : t("feedback.error"));
+		}
+	};
+
+	const connectWithEmbeddedSignup = async () => {
+		if (!connection.metaAppId || !connection.metaConfigId) return;
+		setConnectingEmbedded(true);
+		try {
+			const auth = await launchMetaEmbeddedSignup({
+				metaAppId: connection.metaAppId,
+				metaConfigId: connection.metaConfigId,
+			});
+			await fetchJson(withStoreQuery("/api/whatsapp/embedded-signup/exchange"), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					code: auth.code,
+					waba_id: auth.waba_id || undefined,
+					phone_number_id: auth.phone_number_id || undefined,
+				}),
+			});
+			onNotice(t("tryOnMarketing.connectSuccess"));
+			setShowConnectionForm(false);
+			await load();
+		} catch (error) {
+			const msg = error instanceof Error ? error.message : "";
+			if (msg === "embedded_signup_cancelled") {
+				onNotice(t("tryOnMarketing.connectCancelled"));
+			} else {
+				onError(msg || t("feedback.error"));
+			}
+		} finally {
+			setConnectingEmbedded(false);
+		}
+	};
+
+	const syncRecoveryTemplate = async () => {
+		setSyncingTemplate(true);
+		try {
+			await fetchJson(withStoreQuery("/api/whatsapp/templates/recovery/sync"), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ template_name: DEFAULT_RECOVERY_TEMPLATE_NAME }),
+			});
+			onNotice(t("tryOnMarketing.templateSyncSuccess"));
+			await load();
+		} catch (error) {
+			onError(error instanceof Error ? error.message : t("feedback.error"));
+		} finally {
+			setSyncingTemplate(false);
+		}
+	};
+
+	const saveRecoverySettings = async (nextAuto: boolean, nextWindowMinutes: number) => {
+		const prevAuto = whatsappAutoEnabled;
+		const prevWindow = abandonmentWindowMinutes;
+		setWhatsappAutoEnabled(nextAuto);
+		setAbandonmentWindowMinutes(nextWindowMinutes);
+		setSavingAutoToggle(true);
+		try {
+			await fetchJson(withStoreQuery("/api/reengagement/settings"), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					whatsappAutoEnabled: nextAuto,
+					abandonmentWindowMinutes: nextWindowMinutes,
+				}),
+			});
+			onNotice(t("tryOnMarketing.recoverySettingsSaved"));
+		} catch (error) {
+			setWhatsappAutoEnabled(prevAuto);
+			setAbandonmentWindowMinutes(prevWindow);
+			onError(error instanceof Error ? error.message : t("feedback.error"));
+		} finally {
+			setSavingAutoToggle(false);
+		}
+	};
+
+	const sendRecoveryItem = async (item: RecoveryItem, deliveryMode: "meta" | "manual") => {
+		setSendingRecoveryId(item.id);
+		try {
+			const res = await fetchJson<{ waUrl?: string; deliveryMode?: string }>(
+				withStoreQuery("/api/reengagement/send"),
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						abandonedTryonId: item.id,
+						channel: "whatsapp",
+						deliveryMode,
+					}),
+				},
+			);
+			if (deliveryMode === "manual" && res.waUrl && typeof window !== "undefined") {
+				window.open(res.waUrl, "_blank", "noopener,noreferrer");
+			}
+			onNotice(
+				deliveryMode === "meta"
+					? t("tryOnMarketing.recoverySentMetaOk")
+					: t("tryOnMarketing.recoverySentManualOk"),
+			);
+			await load();
+		} catch (error) {
+			onError(error instanceof Error ? error.message : t("feedback.error"));
+		} finally {
+			setSendingRecoveryId(null);
 		}
 	};
 
@@ -261,24 +449,61 @@ export function TryOnMarketingSection({
 			</div>
 
 			<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
-				<strong>{t("tryOnMarketing.connectionTitle")}</strong>
-				{connection?.connected ? (
+				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+					<strong>{t("tryOnMarketing.connectionTitle")}</strong>
+					<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+						<span style={{ ...subtleTextStyle, fontSize: 12 }}>
+							{t("tryOnMarketing.templateLabel", { name: DEFAULT_RECOVERY_TEMPLATE_NAME })}:
+						</span>
+						{templateStatusPill(connection.templateStatus, t)}
+					</div>
+				</div>
+				{connection.connected ? (
 					<span style={{ ...subtleTextStyle, color: "#1a7f37" }}>
-						{t("tryOnMarketing.connected", { phone: connection.display_phone || "WhatsApp" })}
+						{t("tryOnMarketing.connected", { phone: connection.displayPhone || "WhatsApp" })}
 					</span>
 				) : (
 					<span style={subtleTextStyle}>{t("tryOnMarketing.connectHint")}</span>
 				)}
-				{connection?.connected && !showConnectionForm ? (
+				<div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+					<button
+						type="button"
+						className="omafit-admin-btn omafit-admin-btn--primary"
+						disabled={!connection.embeddedSignupReady || connectingEmbedded}
+						onClick={() => void connectWithEmbeddedSignup()}
+					>
+						{t("tryOnMarketing.connectBusinessButton")}
+					</button>
+					{connection.connected ? (
+						<button
+							type="button"
+							className="omafit-admin-btn omafit-admin-btn--secondary"
+							disabled={syncingTemplate}
+							onClick={() => void syncRecoveryTemplate()}
+						>
+							{t("tryOnMarketing.templateSyncButton")}
+						</button>
+					) : null}
 					<button
 						type="button"
 						className="omafit-admin-btn omafit-admin-btn--secondary"
-						onClick={() => setShowConnectionForm(true)}
+						onClick={() => setShowConnectionForm((open) => !open)}
 					>
-						{t("tryOnMarketing.changeConnection")}
+						{t("tryOnMarketing.manualSetupToggle")} {showConnectionForm ? "▲" : "▼"}
 					</button>
-				) : (
-					<>
+				</div>
+				{!connection.embeddedSignupReady ? (
+					<span style={{ ...subtleTextStyle, fontSize: 12 }}>{t("tryOnMarketing.embeddedSignupNotReady")}</span>
+				) : null}
+				<div style={{ padding: "10px 12px", borderRadius: 10, background: "rgba(0,0,0,0.04)", display: "grid", gap: 4 }}>
+					<strong style={{ fontSize: 12 }}>
+						{t("tryOnMarketing.templatePreviewTitle")} ({DEFAULT_RECOVERY_TEMPLATE_NAME})
+					</strong>
+					<span style={{ ...subtleTextStyle, fontSize: 12 }}>{t("tryOnMarketing.templatePreviewBody")}</span>
+				</div>
+				{showConnectionForm ? (
+					<div style={{ display: "grid", gap: 10, paddingTop: 8, borderTop: "1px solid rgba(0,0,0,0.08)" }}>
+						<strong style={{ fontSize: 13 }}>{t("tryOnMarketing.manualSetupTitle")}</strong>
 						<a
 							href={META_WHATSAPP_MANAGER_URL}
 							target="_blank"
@@ -335,7 +560,126 @@ export function TryOnMarketingSection({
 						<button type="button" className="omafit-admin-btn omafit-admin-btn--primary" onClick={() => void connect()}>
 							{t("tryOnMarketing.saveConnection")}
 						</button>
-					</>
+					</div>
+				) : null}
+			</div>
+
+			<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
+				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+					<strong>{t("tryOnMarketing.recoveryTitle")}</strong>
+					<span
+						style={{
+							padding: "3px 10px",
+							borderRadius: 999,
+							fontSize: 12,
+							fontWeight: 600,
+							background: metaApiReady ? "#dcfce7" : "#e0f2fe",
+							color: metaApiReady ? "#15803d" : "#0369a1",
+						}}
+					>
+						{metaApiReady ? t("tryOnMarketing.recoveryModeMeta") : t("tryOnMarketing.recoveryModeManual")}
+					</span>
+				</div>
+				<label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: metaApiReady ? "pointer" : "not-allowed" }}>
+					<input
+						type="checkbox"
+						checked={whatsappAutoEnabled}
+						disabled={!metaApiReady || savingAutoToggle}
+						onChange={(e) => void saveRecoverySettings(e.target.checked, abandonmentWindowMinutes)}
+						style={{ marginTop: 3 }}
+					/>
+					<span>
+						<strong style={{ display: "block", fontSize: 13 }}>{t("tryOnMarketing.recoveryAutoToggle")}</strong>
+						<span style={{ ...subtleTextStyle, fontSize: 12 }}>
+							{metaApiReady ? t("tryOnMarketing.recoveryAutoHelp") : t("tryOnMarketing.recoveryAutoRequiresMeta")}
+						</span>
+					</span>
+				</label>
+				<label style={{ display: "grid", gap: 4, maxWidth: 220 }}>
+					<span style={{ fontSize: 12, fontWeight: 600 }}>{t("tryOnMarketing.windowLabel")}</span>
+					<select
+						className="omafit-admin-select"
+						value={String(abandonmentWindowMinutes)}
+						disabled={savingAutoToggle}
+						onChange={(e) => void saveRecoverySettings(whatsappAutoEnabled, Number(e.target.value) || 60)}
+					>
+						<option value="5">{t("tryOnMarketing.window5m")}</option>
+						<option value="15">{t("tryOnMarketing.window15m")}</option>
+						<option value="30">{t("tryOnMarketing.window30m")}</option>
+						<option value="60">{t("tryOnMarketing.window1h")}</option>
+						<option value="120">{t("tryOnMarketing.window2h")}</option>
+						<option value="360">{t("tryOnMarketing.window6h")}</option>
+						<option value="1440">{t("tryOnMarketing.window24h")}</option>
+					</select>
+				</label>
+				{recoveryItems.length > 0 ? (
+					<div style={{ display: "grid", gap: 8 }}>
+						{recoveryItems.map((item) => {
+							const badge = normalizeDeliveryStatus(item.deliveryStatus || item.lastDeliveryStatus);
+							const isSending = sendingRecoveryId === item.id;
+							const canSend = item.eligible !== false || Boolean(item.canResendWithConfirm);
+							return (
+								<div
+									key={item.id}
+									style={{
+										display: "flex",
+										justifyContent: "space-between",
+										alignItems: "center",
+										gap: 10,
+										flexWrap: "wrap",
+										padding: "10px 12px",
+										borderRadius: 10,
+										background: "rgba(0,0,0,0.03)",
+									}}
+								>
+									<div style={{ display: "grid", gap: 2 }}>
+										<strong style={{ fontSize: 13 }}>
+											{item.contactMasked || "—"} · {item.productTitle || "—"}
+											{item.recommendedSize && item.recommendedSize !== "—" ? ` (${item.recommendedSize})` : ""}
+										</strong>
+										{badge ? (
+											<span
+												style={{
+													display: "inline-block",
+													width: "fit-content",
+													padding: "2px 8px",
+													borderRadius: 999,
+													fontSize: 11,
+													fontWeight: 600,
+													background: badge.background,
+													color: badge.color,
+												}}
+											>
+												{t(`tryOnMarketing.deliveryStatus.${badge.key}`)}
+											</span>
+										) : null}
+									</div>
+									<div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+										{metaApiReady ? (
+											<button
+												type="button"
+												className="omafit-admin-btn omafit-admin-btn--primary"
+												disabled={!canSend || isSending}
+												onClick={() => void sendRecoveryItem(item, "meta")}
+											>
+												{t("tryOnMarketing.recoverySendMeta")}
+											</button>
+										) : null}
+										<button
+											type="button"
+											className={metaApiReady ? "omafit-admin-btn omafit-admin-btn--secondary" : "omafit-admin-btn omafit-admin-btn--primary"}
+											disabled={!canSend || isSending}
+											onClick={() => void sendRecoveryItem(item, "manual")}
+										>
+											{t("tryOnMarketing.recoverySendManual")}
+										</button>
+									</div>
+								</div>
+							);
+						})}
+					</div>
+				) : (
+					<span style={subtleTextStyle}>{t("tryOnMarketing.recoveryEmpty")}</span>
 				)}
 			</div>
 
