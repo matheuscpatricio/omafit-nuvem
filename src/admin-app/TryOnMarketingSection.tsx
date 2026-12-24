@@ -155,6 +155,7 @@ export function TryOnMarketingSection({
 	const [connection, setConnection] = useState<WhatsappConnectionStatus>(() => normalizeWhatsappConnectionStatus(null));
 	const [connectingEmbedded, setConnectingEmbedded] = useState(false);
 	const [syncingTemplate, setSyncingTemplate] = useState(false);
+	const [disconnecting, setDisconnecting] = useState(false);
 	const [selectedTab, setSelectedTab] = useState<number>(0);
 	const [emailSubject, setEmailSubject] = useState("");
 	const [emailMessage, setEmailMessage] = useState("");
@@ -331,9 +332,35 @@ export function TryOnMarketingSection({
 			onNotice(t("tryOnMarketing.templateSyncSuccess"));
 			await load();
 		} catch (error) {
-			onError(error instanceof Error ? error.message : t("feedback.error"));
+			const rawMsg = error instanceof Error ? error.message : "";
+			const isMissingWaba = /waba\s+not\s+connected|waba_id_missing|falta\s+o\s+waba\s*id/i.test(rawMsg);
+			if (isMissingWaba) {
+				setShowConnectionForm(true);
+				setShowAdvancedConnection(true);
+				onError(t("tryOnMarketing.missingWabaError"));
+			} else {
+				onError(rawMsg || t("feedback.error"));
+			}
 		} finally {
 			setSyncingTemplate(false);
+		}
+	};
+
+	const disconnectWhatsapp = async () => {
+		setDisconnecting(true);
+		try {
+			await fetchJson(withStoreQuery("/api/whatsapp/connection"), {
+				method: "DELETE",
+			});
+			setPhoneNumberId("");
+			setAccessToken("");
+			setWabaId("");
+			onNotice(t("tryOnMarketing.disconnectSuccess"));
+			await load();
+		} catch (error) {
+			onError(error instanceof Error ? error.message : t("tryOnMarketing.disconnectError"));
+		} finally {
+			setDisconnecting(false);
 		}
 	};
 
@@ -869,10 +896,19 @@ export function TryOnMarketingSection({
 										</InlineStack>
 									</InlineStack>
 
-									{connection.connected ? (
+									{connection.connected && !missingWabaId ? (
 										<Text as="p" variant="bodySm" tone="success">
 											{t("tryOnMarketing.connected", { phone: connection.displayPhone || "WhatsApp" })}
 										</Text>
+									) : missingWabaId ? (
+										<BlockStack gap="200">
+											<div>
+												<Badge tone="attention">{t("tryOnMarketing.missingWabaBadge")}</Badge>
+											</div>
+											<Banner tone="warning">
+												<p>{t("tryOnMarketing.missingWabaBanner")}</p>
+											</Banner>
+										</BlockStack>
 									) : (
 										<Text as="p" variant="bodySm" tone="subdued">
 											{t("tryOnMarketing.connectHint")}
@@ -890,7 +926,7 @@ export function TryOnMarketingSection({
 										</Button>
 										{connection.connected ? (
 											<Button
-												disabled={syncingTemplate}
+												disabled={syncingTemplate || missingWabaId}
 												loading={syncingTemplate}
 												onClick={() => void syncRecoveryTemplate()}
 											>
@@ -900,6 +936,17 @@ export function TryOnMarketingSection({
 										<Button onClick={() => setShowConnectionForm((open) => !open)}>
 											{`${t("tryOnMarketing.manualSetupToggle")} ${showConnectionForm ? "▲" : "▼"}`}
 										</Button>
+										{connection.connected || missingWabaId ? (
+											<Button
+												variant="plain"
+												tone="critical"
+												loading={disconnecting}
+												disabled={connectingEmbedded || syncingTemplate}
+												onClick={() => void disconnectWhatsapp()}
+											>
+												{t("tryOnMarketing.disconnectButton")}
+											</Button>
+										) : null}
 									</InlineStack>
 
 									{!connection.embeddedSignupReady ? (
