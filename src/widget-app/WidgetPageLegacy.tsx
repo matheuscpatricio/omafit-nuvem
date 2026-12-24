@@ -130,35 +130,35 @@ const BODY_TYPES = {
 			descriptionKey: "bodyTypeDescBalanced",
 			factor: 1,
 			image:
-				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/Manequim%20Levemente%20Magro.jpg",
+				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequim-mas-levemente-magro.webp",
 		},
 		{
 			labelKey: "bodyTypeLabelWiderChest",
 			descriptionKey: "bodyTypeDescWiderChest",
 			factor: 1.04,
 			image:
-				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimmasatletico.jpg",
+				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimmasatletico.webp",
 		},
 		{
 			labelKey: "bodyTypeLabelWideTorso",
 			descriptionKey: "bodyTypeDescWideTorso",
 			factor: 1.06,
 			image:
-				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimmasgordinho.jpg",
+				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimmasgordinho.webp",
 		},
 		{
 			labelKey: "bodyTypeLabelVeryWideChest",
 			descriptionKey: "bodyTypeDescVeryWideChest",
 			factor: 1.1,
 			image:
-				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimmasforte.jpg",
+				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimmasforte.webp",
 		},
 		{
 			labelKey: "bodyTypeLabelWideWaist",
 			descriptionKey: "bodyTypeDescWideWaist",
 			factor: 1.15,
 			image:
-				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimmasgordo.jpg",
+				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimmasgordo.webp",
 		},
 	],
 	female: [
@@ -167,35 +167,35 @@ const BODY_TYPES = {
 			descriptionKey: "bodyTypeDescBalanced",
 			factor: 1,
 			image:
-				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimfemmagra.jpg",
+				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimfemmagra.webp",
 		},
 		{
 			labelKey: "bodyTypeLabelWiderChest",
 			descriptionKey: "bodyTypeDescWiderChest",
 			factor: 1.04,
 			image:
-				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimfemombrolargo.jpg",
+				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimfemombrolargo.webp",
 		},
 		{
 			labelKey: "bodyTypeLabelWideTorso",
 			descriptionKey: "bodyTypeDescWideTorso",
 			factor: 1.06,
 			image:
-				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimfemquadrillargo.jpg",
+				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimfemquadrillargo.webp",
 		},
 		{
 			labelKey: "bodyTypeLabelVeryWideChest",
 			descriptionKey: "bodyTypeDescVeryWideChest",
 			factor: 1.1,
 			image:
-				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimfemcinturalarga.jpg",
+				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimfemcinturalarga.webp",
 		},
 		{
 			labelKey: "bodyTypeLabelWideWaist",
 			descriptionKey: "bodyTypeDescWideWaist",
 			factor: 1.15,
 			image:
-				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimfembustolargo.jpg",
+				"https://lhkgnirolvbmomeduoaj.supabase.co/storage/v1/object/public/Manequins/manequimfembustolargo.webp",
 		},
 	],
 } as const;
