@@ -481,6 +481,7 @@ export function TryOnMarketingSection({
 
 	const isExistingPhotoMode = campaignMode === "existing_tryon";
 	const capturedCustomers = metrics?.opt_in_count ?? 0;
+	const missingWabaId = Boolean(connection.missingWabaId || (connection.connected && !connection.wabaId));
 	const maxMessageCount = useMemo(() => {
 		if (preview == null) return 0;
 		const eligible = Math.max(0, preview.count ?? 0);

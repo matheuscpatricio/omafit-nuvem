@@ -10,6 +10,7 @@ describe("whatsappEmbeddedSignup helpers", () => {
 	it("normalizes camelCase contract payloads and enables meta mode when approved", () => {
 		const status = normalizeWhatsappConnectionStatus({
 			connected: true,
+			missingWabaId: false,
 			displayPhone: "+55 73 99999-0000",
 			wabaId: "12345",
 			templateStatus: "approved",
