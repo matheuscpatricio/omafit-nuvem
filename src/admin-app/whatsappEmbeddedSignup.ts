@@ -7,6 +7,7 @@ export type DeliveryStatusKey = "sent" | "delivered" | "read" | "failed";
 
 export type WhatsappConnectionStatus = {
 	connected: boolean;
+	missingWabaId: boolean;
 	displayPhone: string | null;
 	wabaId: string | null;
 	templateStatus: TemplateStatus;
@@ -50,10 +51,15 @@ export function normalizeWhatsappConnectionStatus(
 		src.embeddedSignupReady ?? src.embedded_signup_ready ?? (metaAppId && metaConfigId),
 	);
 
+	const wabaId = String(src.wabaId ?? src.waba_id ?? "").trim() || null;
+	const connected = Boolean(src.connected);
+	const missingWabaId = Boolean(src.missingWabaId ?? src.missing_waba_id ?? (connected && !wabaId));
+
 	return {
-		connected: Boolean(src.connected),
+		connected,
+		missingWabaId,
 		displayPhone: String(src.displayPhone ?? src.display_phone ?? "").trim() || null,
-		wabaId: String(src.wabaId ?? src.waba_id ?? "").trim() || null,
+		wabaId,
 		templateStatus,
 		embeddedSignupReady,
 		metaAppId,
