@@ -720,8 +720,7 @@ function AppContent({ nexo, store }: AdminAppProps) {
 			) : null}
 
 			{section === "widget" && context ? (
-				<div className="omafit-polaris-shell__legacy-section">
-					<WidgetSection
+				<WidgetSection
 						config={widgetConfig}
 						collections={collections}
 						currentPlan={context.billing.plan || "ondemand"}
@@ -731,25 +730,22 @@ function AppContent({ nexo, store }: AdminAppProps) {
 						onUploadHeroBackground={uploadHeroBackground}
 						busy={busyAction === "widget"}
 						logoUploading={busyAction === "logo-upload"}
-						heroUploading={heroUploading}
-					/>
-				</div>
+					heroUploading={heroUploading}
+				/>
 			) : null}
 
 			{section === "size-charts" ? (
-				<div className="omafit-polaris-shell__legacy-section">
-					<SizeChartsSection
+				<SizeChartsSection
 						collections={collections}
 						withStoreQuery={withStoreQuery}
 						onNotice={(message) => {
 							setNotice(message);
 							setError(null);
 						}}
-						onError={(message) => {
-							setError(message);
-						}}
-					/>
-				</div>
+					onError={(message) => {
+						setError(message);
+					}}
+				/>
 			) : null}
 
 			{section === "analytics" ? (

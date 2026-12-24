@@ -480,14 +480,5 @@
 	color: #ffffff;
 }
 
-.omafit-polaris-shell__legacy-section {
-	max-width: 62.375rem;
-	margin: 0 auto;
-	padding: 1rem 1rem 2rem;
-}
-
 @media (min-width: 48em) {
-	.omafit-polaris-shell__legacy-section {
-		padding: 1.25rem 1.5rem 2.5rem;
 	}
-}

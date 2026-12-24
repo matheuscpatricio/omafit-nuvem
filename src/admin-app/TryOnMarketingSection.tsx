@@ -9,17 +9,19 @@ import {
 	Card,
 	Checkbox,
 	Divider,
+	InlineGrid,
 	InlineStack,
 	Layout,
+	List,
 	Modal,
 	Page,
+	RangeSlider,
 	Select,
 	Spinner,
 	Tabs,
 	Text,
 	TextField,
 } from "@shopify/polaris";
-import { brandColors, subtleTextStyle } from "./adminUi";
 import { useI18n } from "./i18n";
 import {
 	DEFAULT_RECOVERY_TEMPLATE_NAME,
@@ -84,8 +86,16 @@ type ReengagementResponse = {
 		whatsappMessage?: string;
 		whatsapp_message?: string;
 	};
+	emailConfigured?: boolean;
 	emailItems?: RecoveryItem[];
 	whatsappItems?: RecoveryItem[];
+};
+
+type CatalogProduct = {
+	handle: string;
+	title: string;
+	imageUrl?: string | null;
+	productUrl?: string | null;
 };
 
 function templateStatusPill(status: TemplateStatus, t: (key: string) => string) {
@@ -152,7 +162,12 @@ export function TryOnMarketingSection({
 	const [emailModalItem, setEmailModalItem] = useState<RecoveryItem | null>(null);
 	const [emailModalSubject, setEmailModalSubject] = useState("");
 	const [emailModalBody, setEmailModalBody] = useState("");
+	const [emailConfigured, setEmailConfigured] = useState(true);
 	const [emailRecoveryItems, setEmailRecoveryItems] = useState<RecoveryItem[]>([]);
+	const [catalogQuery, setCatalogQuery] = useState("");
+	const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([]);
+	const [catalogLoading, setCatalogLoading] = useState(false);
+	const [selectedProductHandles, setSelectedProductHandles] = useState<string[]>([]);
 	const [recoveryItems, setRecoveryItems] = useState<RecoveryItem[]>([]);
 	const [captureEmailEnabled, setCaptureEmailEnabled] = useState(true);
 	const [captureWhatsappEnabled, setCaptureWhatsappEnabled] = useState(true);
@@ -190,6 +205,7 @@ export function TryOnMarketingSection({
 			setMetrics(met);
 			setCampaigns(campRes.campaigns || []);
 			if (reengRes) {
+				setEmailConfigured(reengRes.emailConfigured !== false);
 				setEmailRecoveryItems(Array.isArray(reengRes.emailItems) ? reengRes.emailItems : []);
 				setRecoveryItems(Array.isArray(reengRes.whatsappItems) ? reengRes.whatsappItems : []);
 				setCaptureEmailEnabled(
@@ -459,7 +475,7 @@ export function TryOnMarketingSection({
 			has_marketing_consent: true,
 			has_photo_consent: !isExistingPhotoMode,
 			tryon_since_days: 30,
-			product_handles: [],
+			product_handles: selectedProductHandles,
 		},
 		promoted_collection_handles: collectionHandle ? [collectionHandle] : [],
 		generation_mode: campaignMode,
@@ -512,6 +528,7 @@ export function TryOnMarketingSection({
 						has_marketing_consent: true,
 						has_photo_consent: !isExistingPhotoMode,
 						tryon_since_days: 30,
+						product_handles: selectedProductHandles,
 					},
 				}),
 			});
@@ -522,6 +539,7 @@ export function TryOnMarketingSection({
 					name: campaignName || t("tryOnMarketing.newCampaignTitle"),
 					segment_id: seg.segment.id,
 					promoted_collection_handles: collectionHandle ? [collectionHandle] : [],
+					promoted_product_handles: selectedProductHandles,
 					generation_mode: campaignMode,
 					max_recipients: count,
 					materialize: true,
@@ -537,6 +555,39 @@ export function TryOnMarketingSection({
 			onError(error instanceof Error ? error.message : t("feedback.error"));
 		}
 	};
+
+	useEffect(() => {
+		if (selectedTab !== 1) return;
+		const q = catalogQuery.trim();
+		if (!q && !collectionHandle) {
+			setCatalogProducts([]);
+			return;
+		}
+		let cancelled = false;
+		const timer = setTimeout(async () => {
+			setCatalogLoading(true);
+			try {
+				const params = new URLSearchParams();
+				if (q) params.set("q", q);
+				if (collectionHandle) params.set("collection_handles", collectionHandle);
+				params.set("limit", "20");
+				const baseUrl = withStoreQuery("/api/whatsapp/catalog-products");
+				const sep = baseUrl.includes("?") ? "&" : "?";
+				const res = await fetchJson<{ products?: CatalogProduct[] }>(`${baseUrl}${sep}${params.toString()}`);
+				if (!cancelled) {
+					setCatalogProducts(Array.isArray(res.products) ? res.products : []);
+				}
+			} catch {
+				if (!cancelled) setCatalogProducts([]);
+			} finally {
+				if (!cancelled) setCatalogLoading(false);
+			}
+		}, 250);
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
+	}, [selectedTab, catalogQuery, collectionHandle, withStoreQuery]);
 
 	if (loading) {
 		return (
@@ -591,6 +642,11 @@ export function TryOnMarketingSection({
 										<Text as="h2" variant="headingMd">
 											{t("tryOnMarketing.tabEmail")}
 										</Text>
+										{!emailConfigured ? (
+											<Banner tone="warning">
+												<p>{t("tryOnMarketing.emailNotConfigured")}</p>
+											</Banner>
+										) : null}
 										{emailRecoveryItems.length > 0 ? (
 											<BlockStack gap="200">
 												{emailRecoveryItems.map((item) => {
@@ -801,333 +857,357 @@ export function TryOnMarketingSection({
 						<Layout.Section>
 							<Card>
 								<BlockStack gap="300">
-				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-					<strong>{t("tryOnMarketing.connectionTitle")}</strong>
-					<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-						<span style={{ ...subtleTextStyle, fontSize: 12 }}>
-							{t("tryOnMarketing.templateLabel", { name: DEFAULT_RECOVERY_TEMPLATE_NAME })}:
-						</span>
-						{templateStatusPill(connection.templateStatus, t)}
-					</div>
-				</div>
-				{connection.connected ? (
-					<span style={{ ...subtleTextStyle, color: "#1a7f37" }}>
-						{t("tryOnMarketing.connected", { phone: connection.displayPhone || "WhatsApp" })}
-					</span>
-				) : (
-					<span style={subtleTextStyle}>{t("tryOnMarketing.connectHint")}</span>
-				)}
-				<div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-					<button
-						type="button"
-						className="omafit-admin-btn omafit-admin-btn--primary"
-						disabled={!connection.embeddedSignupReady || connectingEmbedded}
-						onClick={() => void connectWithEmbeddedSignup()}
-					>
-						{t("tryOnMarketing.connectBusinessButton")}
-					</button>
-					{connection.connected ? (
-						<button
-							type="button"
-							className="omafit-admin-btn omafit-admin-btn--secondary"
-							disabled={syncingTemplate}
-							onClick={() => void syncRecoveryTemplate()}
-						>
-							{t("tryOnMarketing.templateSyncButton")}
-						</button>
-					) : null}
-					<button
-						type="button"
-						className="omafit-admin-btn omafit-admin-btn--secondary"
-						onClick={() => setShowConnectionForm((open) => !open)}
-					>
-						{t("tryOnMarketing.manualSetupToggle")} {showConnectionForm ? "▲" : "▼"}
-					</button>
-				</div>
-				{!connection.embeddedSignupReady ? (
-					<span style={{ ...subtleTextStyle, fontSize: 12 }}>{t("tryOnMarketing.embeddedSignupNotReady")}</span>
-				) : null}
-				<div style={{ padding: "10px 12px", borderRadius: 10, background: "rgba(0,0,0,0.04)", display: "grid", gap: 4 }}>
-					<strong style={{ fontSize: 12 }}>
-						{t("tryOnMarketing.templatePreviewTitle")} ({DEFAULT_RECOVERY_TEMPLATE_NAME})
-					</strong>
-					<span style={{ ...subtleTextStyle, fontSize: 12 }}>{t("tryOnMarketing.templatePreviewBody")}</span>
-				</div>
-				{showConnectionForm ? (
-					<div style={{ display: "grid", gap: 10, paddingTop: 8, borderTop: "1px solid rgba(0,0,0,0.08)" }}>
-						<strong style={{ fontSize: 13 }}>{t("tryOnMarketing.manualSetupTitle")}</strong>
-						<a
-							href={META_WHATSAPP_MANAGER_URL}
-							target="_blank"
-							rel="noopener noreferrer"
-							className="omafit-admin-btn omafit-admin-btn--secondary"
-							style={{ textAlign: "center", textDecoration: "none" }}
-						>
-							{t("tryOnMarketing.openMeta")}
-						</a>
-						<ol style={{ margin: 0, paddingLeft: 20, ...subtleTextStyle }}>
-							<li>{t("tryOnMarketing.connectionStep1")}</li>
-							<li>{t("tryOnMarketing.connectionStep2")}</li>
-							<li>{t("tryOnMarketing.connectionStep3")}</li>
-						</ol>
-						<label>
-							{t("tryOnMarketing.metaPhoneId")}
-							<span style={{ display: "block", fontSize: 12, opacity: 0.75 }}>
-								{t("tryOnMarketing.metaPhoneIdHelp")}
-							</span>
-							<input
-								className="omafit-admin-input"
-								value={phoneNumberId}
-								onChange={(e) => setPhoneNumberId(e.target.value)}
-							/>
-						</label>
-						<label>
-							{t("tryOnMarketing.metaAccessToken")}
-							<span style={{ display: "block", fontSize: 12, opacity: 0.75 }}>
-								{t("tryOnMarketing.metaAccessTokenHelp")}
-							</span>
-							<input
-								className="omafit-admin-input"
-								type="password"
-								value={accessToken}
-								onChange={(e) => setAccessToken(e.target.value)}
-							/>
-						</label>
-						<button
-							type="button"
-							className="omafit-admin-btn omafit-admin-btn--secondary"
-							onClick={() => setShowAdvancedConnection((open) => !open)}
-						>
-							{t("tryOnMarketing.advancedSettings")} {showAdvancedConnection ? "▲" : "▼"}
-						</button>
-						{showAdvancedConnection ? (
-							<label>
-								{t("tryOnMarketing.wabaId")}
-								<span style={{ display: "block", fontSize: 12, opacity: 0.75 }}>
-									{t("tryOnMarketing.wabaIdHelp")}
-								</span>
-								<input className="omafit-admin-input" value={wabaId} onChange={(e) => setWabaId(e.target.value)} />
-							</label>
-						) : null}
-						<button type="button" className="omafit-admin-btn omafit-admin-btn--primary" onClick={() => void connect()}>
-							{t("tryOnMarketing.saveConnection")}
-						</button>
-					</div>
-				) : null}
+									<InlineStack align="space-between" blockAlign="center" gap="200" wrap>
+										<Text as="h2" variant="headingMd">
+											{t("tryOnMarketing.connectionTitle")}
+										</Text>
+										<InlineStack gap="200" blockAlign="center" wrap>
+											<Text as="span" variant="bodySm" tone="subdued">
+												{`${t("tryOnMarketing.templateLabel", { name: DEFAULT_RECOVERY_TEMPLATE_NAME })}:`}
+											</Text>
+											{templateStatusPill(connection.templateStatus, t)}
+										</InlineStack>
+									</InlineStack>
 
+									{connection.connected ? (
+										<Text as="p" variant="bodySm" tone="success">
+											{t("tryOnMarketing.connected", { phone: connection.displayPhone || "WhatsApp" })}
+										</Text>
+									) : (
+										<Text as="p" variant="bodySm" tone="subdued">
+											{t("tryOnMarketing.connectHint")}
+										</Text>
+									)}
+
+									<InlineStack gap="200" wrap>
+										<Button
+											variant="primary"
+											disabled={!connection.embeddedSignupReady || connectingEmbedded}
+											loading={connectingEmbedded}
+											onClick={() => void connectWithEmbeddedSignup()}
+										>
+											{t("tryOnMarketing.connectBusinessButton")}
+										</Button>
+										{connection.connected ? (
+											<Button
+												disabled={syncingTemplate}
+												loading={syncingTemplate}
+												onClick={() => void syncRecoveryTemplate()}
+											>
+												{t("tryOnMarketing.templateSyncButton")}
+											</Button>
+										) : null}
+										<Button onClick={() => setShowConnectionForm((open) => !open)}>
+											{`${t("tryOnMarketing.manualSetupToggle")} ${showConnectionForm ? "▲" : "▼"}`}
+										</Button>
+									</InlineStack>
+
+									{!connection.embeddedSignupReady ? (
+										<Text as="p" variant="bodySm" tone="subdued">
+											{t("tryOnMarketing.embeddedSignupNotReady")}
+										</Text>
+									) : null}
+
+									<Box background="bg-surface-secondary" padding="300" borderRadius="200">
+										<BlockStack gap="100">
+											<Text as="span" variant="bodySm" fontWeight="semibold">
+												{`${t("tryOnMarketing.templatePreviewTitle")} (${DEFAULT_RECOVERY_TEMPLATE_NAME})`}
+											</Text>
+											<Text as="p" variant="bodySm" tone="subdued">
+												{t("tryOnMarketing.templatePreviewBody")}
+											</Text>
+										</BlockStack>
+									</Box>
+
+									{showConnectionForm ? (
+										<>
+											<Divider />
+											<BlockStack gap="300">
+												<Text as="h3" variant="headingSm">
+													{t("tryOnMarketing.manualSetupTitle")}
+												</Text>
+												<div>
+													<Button url={META_WHATSAPP_MANAGER_URL} external>
+														{t("tryOnMarketing.openMeta")}
+													</Button>
+												</div>
+												<List type="number">
+													<List.Item>{t("tryOnMarketing.connectionStep1")}</List.Item>
+													<List.Item>{t("tryOnMarketing.connectionStep2")}</List.Item>
+													<List.Item>{t("tryOnMarketing.connectionStep3")}</List.Item>
+												</List>
+												<TextField
+													label={t("tryOnMarketing.metaPhoneId")}
+													helpText={t("tryOnMarketing.metaPhoneIdHelp")}
+													value={phoneNumberId}
+													onChange={setPhoneNumberId}
+													autoComplete="off"
+												/>
+												<TextField
+													label={t("tryOnMarketing.metaAccessToken")}
+													helpText={t("tryOnMarketing.metaAccessTokenHelp")}
+													type="password"
+													value={accessToken}
+													onChange={setAccessToken}
+													autoComplete="off"
+												/>
+												<div>
+													<Button onClick={() => setShowAdvancedConnection((open) => !open)}>
+														{`${t("tryOnMarketing.advancedSettings")} ${showAdvancedConnection ? "▲" : "▼"}`}
+													</Button>
+												</div>
+												{showAdvancedConnection ? (
+													<TextField
+														label={t("tryOnMarketing.wabaId")}
+														helpText={t("tryOnMarketing.wabaIdHelp")}
+														value={wabaId}
+														onChange={setWabaId}
+														autoComplete="off"
+													/>
+												) : null}
+												<div>
+													<Button variant="primary" onClick={() => void connect()}>
+														{t("tryOnMarketing.saveConnection")}
+													</Button>
+												</div>
+											</BlockStack>
+										</>
+									) : null}
 								</BlockStack>
 							</Card>
 						</Layout.Section>
 
-				<Layout.Section>
-				<Card>
-				<BlockStack gap="200">
-					<Text as="h2" variant="headingMd">{t("tryOnMarketing.metricsTitle")}</Text>
-				<span style={subtleTextStyle}>
-					{t("tryOnMarketing.metricsCustomers")}: {metrics?.opt_in_count ?? 0}
-				</span>
-				<span style={subtleTextStyle}>
-					{t("tryOnMarketing.metricsCampaigns")}: {metrics?.campaigns_total ?? 0}
-				</span>
-				<span style={subtleTextStyle}>
-					{t("tryOnMarketing.metricsSent")}: {metrics?.messages_sent ?? 0}
-				</span>
-				<span style={subtleTextStyle}>
-					{t("tryOnMarketing.metricsDelivered")}: {metrics?.messages_delivered ?? 0}
-				</span>
-				</BlockStack>
-				</Card>
-				</Layout.Section>
+						<Layout.Section>
+							<Card>
+								<BlockStack gap="300">
+									<Text as="h2" variant="headingMd">
+										{t("tryOnMarketing.metricsTitle")}
+									</Text>
+									<InlineGrid columns={{ xs: 2, sm: 4 }} gap="300">
+										<Box background="bg-surface-secondary" padding="300" borderRadius="200">
+											<BlockStack gap="100">
+												<Text as="span" variant="bodySm" tone="subdued">{t("tryOnMarketing.metricsCustomers")}</Text>
+												<Text as="p" variant="headingLg">{String(metrics?.opt_in_count ?? 0)}</Text>
+											</BlockStack>
+										</Box>
+										<Box background="bg-surface-secondary" padding="300" borderRadius="200">
+											<BlockStack gap="100">
+												<Text as="span" variant="bodySm" tone="subdued">{t("tryOnMarketing.metricsCampaigns")}</Text>
+												<Text as="p" variant="headingLg">{String(metrics?.campaigns_total ?? 0)}</Text>
+											</BlockStack>
+										</Box>
+										<Box background="bg-surface-secondary" padding="300" borderRadius="200">
+											<BlockStack gap="100">
+												<Text as="span" variant="bodySm" tone="subdued">{t("tryOnMarketing.metricsSent")}</Text>
+												<Text as="p" variant="headingLg">{String(metrics?.messages_sent ?? 0)}</Text>
+											</BlockStack>
+										</Box>
+										<Box background="bg-surface-secondary" padding="300" borderRadius="200">
+											<BlockStack gap="100">
+												<Text as="span" variant="bodySm" tone="subdued">{t("tryOnMarketing.metricsDelivered")}</Text>
+												<Text as="p" variant="headingLg">{String(metrics?.messages_delivered ?? 0)}</Text>
+											</BlockStack>
+										</Box>
+									</InlineGrid>
+								</BlockStack>
+							</Card>
+						</Layout.Section>
 
-				<Layout.Section>
-				<Card>
-				<BlockStack gap="300">
-					<Text as="h2" variant="headingMd">{t("tryOnMarketing.newCampaignTitle")}</Text>
-				<span style={subtleTextStyle}>
-					{isExistingPhotoMode ? t("tryOnMarketing.campaignHintExisting") : t("tryOnMarketing.campaignHint")}
-				</span>
-				<label>
-					{t("tryOnMarketing.campaignType")}
-					<select
-						className="omafit-admin-select"
-						value={campaignMode}
-						onChange={(e) => {
-							setCampaignMode(e.target.value as CampaignMode);
-							setPreview(null);
-							setMessageCount(1);
-						}}
-					>
-						<option value="personalized_tryon">{t("tryOnMarketing.campaignTypeNewCollection")}</option>
-						<option value="existing_tryon">{t("tryOnMarketing.campaignTypeExisting")}</option>
-					</select>
-				</label>
-				<label>
-					{isExistingPhotoMode ? t("tryOnMarketing.collectionFilterOptional") : t("tryOnMarketing.collection")}
-					<select
-						className="omafit-admin-select"
-						value={collectionHandle}
-						onChange={(e) => {
-							setCollectionHandle(e.target.value);
-							setPreview(null);
-							setMessageCount(1);
-						}}
-					>
-						<option value="">
-							{isExistingPhotoMode
-								? t("tryOnMarketing.selectCollectionOptional")
-								: t("tryOnMarketing.selectCollection")}
-						</option>
-					{collections.map((c) => (
-						<option key={c.handle} value={c.handle}>
-							{c.title || c.handle}
-						</option>
-					))}
-					</select>
-				</label>
-				<input
-					className="omafit-admin-input"
-					placeholder={t("tryOnMarketing.campaignNamePlaceholder")}
-					value={campaignName}
-					onChange={(e) => setCampaignName(e.target.value)}
-				/>
-				<button type="button" className="omafit-admin-btn omafit-admin-btn--secondary" onClick={() => void handlePreview()}>
-					{t("tryOnMarketing.previewAudience")}
-				</button>
-				{preview != null ? (
-					maxMessageCount > 0 ? (
-						<label>
-							{t("tryOnMarketing.messageCount")} ({messageCount})
-							<span style={{ display: "block", fontSize: 12, opacity: 0.75 }}>
-								{t("tryOnMarketing.messageCountHelp", {
-									max: capturedCustomers,
-									eligible: preview.count ?? 0,
-								})}
-							</span>
-							<input
-								type="range"
-								min={1}
-								max={maxMessageCount}
-								value={Math.min(Math.max(1, messageCount), maxMessageCount)}
-								onChange={(e) => setMessageCount(Number(e.target.value))}
-								style={{ width: "100%" }}
-							/>
-							<span style={subtleTextStyle}>
-								{t(
-									isExistingPhotoMode ? "tryOnMarketing.previewCostExisting" : "tryOnMarketing.previewCost",
-									{ cost: selectedMessageCost.toFixed(2) },
-								)}
-							</span>
-						</label>
-					) : (
-						<span style={subtleTextStyle}>{t("tryOnMarketing.noEligibleCustomers")}</span>
-					)
-				) : (
-					<span style={subtleTextStyle}>{t("tryOnMarketing.messageCountHint", { max: capturedCustomers })}</span>
-				)}
-				<div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-					<button
-						type="button"
-						className="omafit-admin-btn omafit-admin-btn--primary"
-						onClick={() => void createCampaign()}
-						disabled={!preview || maxMessageCount < 1}
-					>
-						{t("tryOnMarketing.createCampaign")}
-					</button>
-				</div>
-				</BlockStack>
-				</Card>
-				</Layout.Section>
+						<Layout.Section>
+							<Card>
+								<BlockStack gap="400">
+									<Text as="h2" variant="headingMd">
+										{t("tryOnMarketing.newCampaignTitle")}
+									</Text>
+									<Text as="p" variant="bodySm" tone="subdued">
+										{isExistingPhotoMode ? t("tryOnMarketing.campaignHintExisting") : t("tryOnMarketing.campaignHint")}
+									</Text>
 
-				<Layout.Section>
-				<Card>
-				<BlockStack gap="300">
-					<Text as="h2" variant="headingMd">{t("tryOnMarketing.campaignsTitle")}</Text>
-				{campaigns.length === 0 ? (
-					<span style={subtleTextStyle}>{t("tryOnMarketing.campaignsEmpty")}</span>
-				) : (
-					<div style={{ overflowX: "auto" }}>
-						<table
-							style={{
-								width: "100%",
-								borderCollapse: "collapse",
-								fontSize: 14,
-							}}
-						>
-							<thead>
-								<tr>
-									<th
-										style={{
-											textAlign: "left",
-											padding: "10px 12px",
-											borderBottom: `1px solid ${brandColors.cardBorder}`,
-											color: brandColors.textMuted,
-											fontWeight: 600,
+									<Select
+										label={t("tryOnMarketing.campaignType")}
+										options={[
+											{ label: t("tryOnMarketing.campaignTypeNewCollection"), value: "personalized_tryon" },
+											{ label: t("tryOnMarketing.campaignTypeExisting"), value: "existing_tryon" },
+										]}
+										value={campaignMode}
+										onChange={(value) => {
+											setCampaignMode(value as CampaignMode);
+											setPreview(null);
+											setMessageCount(1);
 										}}
-									>
-										{t("tryOnMarketing.campaignNameCol")}
-									</th>
-									<th
-										style={{
-											textAlign: "left",
-											padding: "10px 12px",
-											borderBottom: `1px solid ${brandColors.cardBorder}`,
-											color: brandColors.textMuted,
-											fontWeight: 600,
-										}}
-									>
-										{t("tryOnMarketing.campaignStatusCol")}
-									</th>
-									<th
-										style={{
-											textAlign: "left",
-											padding: "10px 12px",
-											borderBottom: `1px solid ${brandColors.cardBorder}`,
-											color: brandColors.textMuted,
-											fontWeight: 600,
-										}}
-									>
-										{t("tryOnMarketing.campaignScheduledCol")}
-									</th>
-								</tr>
-							</thead>
-							<tbody>
-								{campaigns.map((campaign) => (
-									<tr key={campaign.id}>
-										<td
-											style={{
-												padding: "12px",
-												borderBottom: `1px solid ${brandColors.cardBorder}`,
-											}}
-										>
-											{campaign.name}
-										</td>
-										<td
-											style={{
-												padding: "12px",
-												borderBottom: `1px solid ${brandColors.cardBorder}`,
-											}}
-										>
-											{formatCampaignStatus(campaign.status, t)}
-										</td>
-										<td
-											style={{
-												padding: "12px",
-												borderBottom: `1px solid ${brandColors.cardBorder}`,
-												color: brandColors.textMuted,
-											}}
-										>
-											{formatCampaignDate(campaign) || t("tryOnMarketing.notScheduled")}
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-				)}
-				</BlockStack>
-				</Card>
-				</Layout.Section>
+									/>
 
+									<Select
+										label={isExistingPhotoMode ? t("tryOnMarketing.collectionFilterOptional") : t("tryOnMarketing.collection")}
+										options={[
+											{
+												label: isExistingPhotoMode
+													? t("tryOnMarketing.selectCollectionOptional")
+													: t("tryOnMarketing.selectCollection"),
+												value: "",
+											},
+											...collections.map((c) => ({
+												label: c.title || c.handle,
+												value: c.handle,
+											})),
+										]}
+										value={collectionHandle}
+										onChange={(value) => {
+											setCollectionHandle(value);
+											setPreview(null);
+											setMessageCount(1);
+										}}
+									/>
+
+									<BlockStack gap="200">
+										<TextField
+											label={t("tryOnMarketing.catalogProductsLabel")}
+											placeholder={t("tryOnMarketing.catalogProductsPlaceholder")}
+											value={catalogQuery}
+											onChange={setCatalogQuery}
+											clearButton
+											onClearButtonClick={() => setCatalogQuery("")}
+											autoComplete="off"
+										/>
+										{catalogLoading ? (
+											<Spinner size="small" />
+										) : catalogProducts.length > 0 ? (
+											<InlineStack gap="200" wrap>
+												{catalogProducts.map((product) => {
+													const active = selectedProductHandles.includes(product.handle);
+													return (
+														<Button
+															key={product.handle}
+															size="slim"
+															variant={active ? "primary" : "secondary"}
+															onClick={() => {
+																setSelectedProductHandles((prev) =>
+																	prev.includes(product.handle)
+																		? prev.filter((h) => h !== product.handle)
+																		: [...prev, product.handle],
+																);
+																setPreview(null);
+															}}
+														>
+															{product.title || product.handle}
+														</Button>
+													);
+												})}
+											</InlineStack>
+										) : catalogQuery.trim() ? (
+											<Text as="p" variant="bodySm" tone="subdued">
+												{t("tryOnMarketing.catalogProductsEmpty")}
+											</Text>
+										) : null}
+									</BlockStack>
+
+									<TextField
+										label={t("tryOnMarketing.campaignNamePlaceholder")}
+										placeholder={t("tryOnMarketing.campaignNamePlaceholder")}
+										value={campaignName}
+										onChange={setCampaignName}
+										autoComplete="off"
+									/>
+
+									<div>
+										<Button onClick={() => void handlePreview()}>
+											{t("tryOnMarketing.previewAudience")}
+										</Button>
+									</div>
+
+									{preview != null ? (
+										maxMessageCount > 0 ? (
+											<BlockStack gap="200">
+												<RangeSlider
+													output
+													label={`${t("tryOnMarketing.messageCount")} (${messageCount})`}
+													helpText={t("tryOnMarketing.messageCountHelp", {
+														max: capturedCustomers,
+														eligible: preview.count ?? 0,
+													})}
+													min={1}
+													max={maxMessageCount}
+													value={Math.min(Math.max(1, messageCount), maxMessageCount)}
+													onChange={(val) => setMessageCount(Number(val))}
+												/>
+												<Text as="p" variant="bodySm" tone="subdued">
+													{t(
+														isExistingPhotoMode ? "tryOnMarketing.previewCostExisting" : "tryOnMarketing.previewCost",
+														{ cost: selectedMessageCost.toFixed(2) },
+													)}
+												</Text>
+											</BlockStack>
+										) : (
+											<Text as="p" variant="bodySm" tone="subdued">
+												{t("tryOnMarketing.noEligibleCustomers")}
+											</Text>
+										)
+									) : (
+										<Text as="p" variant="bodySm" tone="subdued">
+											{t("tryOnMarketing.messageCountHint", { max: capturedCustomers })}
+										</Text>
+									)}
+
+									<div>
+										<Button
+											variant="primary"
+											onClick={() => void createCampaign()}
+											disabled={!preview || maxMessageCount < 1}
+										>
+											{t("tryOnMarketing.createCampaign")}
+										</Button>
+									</div>
+								</BlockStack>
+							</Card>
+						</Layout.Section>
+
+						<Layout.Section>
+							<Card>
+								<BlockStack gap="300">
+									<Text as="h2" variant="headingMd">
+										{t("tryOnMarketing.campaignsTitle")}
+									</Text>
+									{campaigns.length === 0 ? (
+										<Text as="p" variant="bodySm" tone="subdued">
+											{t("tryOnMarketing.campaignsEmpty")}
+										</Text>
+									) : (
+										<div style={{ overflowX: "auto" }}>
+											<table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+												<thead>
+													<tr>
+														<th style={{ textAlign: "left", padding: "10px 12px", borderBottom: "1px solid #E1E3E5", color: "#6D7175", fontWeight: 600 }}>
+															{t("tryOnMarketing.campaignNameCol")}
+														</th>
+														<th style={{ textAlign: "left", padding: "10px 12px", borderBottom: "1px solid #E1E3E5", color: "#6D7175", fontWeight: 600 }}>
+															{t("tryOnMarketing.campaignStatusCol")}
+														</th>
+														<th style={{ textAlign: "left", padding: "10px 12px", borderBottom: "1px solid #E1E3E5", color: "#6D7175", fontWeight: 600 }}>
+															{t("tryOnMarketing.campaignScheduledCol")}
+														</th>
+													</tr>
+												</thead>
+												<tbody>
+													{campaigns.map((campaign) => (
+														<tr key={campaign.id}>
+															<td style={{ padding: "12px", borderBottom: "1px solid #E1E3E5" }}>
+																{campaign.name}
+															</td>
+															<td style={{ padding: "12px", borderBottom: "1px solid #E1E3E5" }}>
+																<Badge>{formatCampaignStatus(campaign.status, t)}</Badge>
+															</td>
+															<td style={{ padding: "12px", borderBottom: "1px solid #E1E3E5", color: "#6D7175" }}>
+																{formatCampaignDate(campaign) || t("tryOnMarketing.notScheduled")}
+															</td>
+														</tr>
+													))}
+												</tbody>
+											</table>
+										</div>
+									)}
+								</BlockStack>
+							</Card>
+						</Layout.Section>
 					</>
 				) : null}
 			</Layout>
