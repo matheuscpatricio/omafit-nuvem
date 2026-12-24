@@ -213,4 +213,63 @@ export type OmafitAnalyticsSummary = {
 		estimatedCostAvoided: number | null;
 	};
 	currency?: string;
+	periodDays?: number;
+	kpis?: {
+		totalSessions: number;
+		sessionsWithRecommendation: number;
+		recommendationRatePercent: number | null;
+		omafitOrders: number;
+		omafitConversionPercent: number | null;
+		omafitRevenue: number;
+		totalOrders: number | null;
+		returnsCount: number;
+		returnsRatePercent: number | null;
+		returnsBeforeCount: number | null;
+		returnsBeforeRatePercent: number | null;
+		returnsDeltaPercent: number | null;
+		installDate: string | null;
+	};
+	productHeatmap?: {
+		sizes: string[];
+		maxCount: number;
+		totalRecommendations: number;
+		products: Array<{
+			productId: string;
+			productTitle: string;
+			productHandle: string | null;
+			productImageUrl: string | null;
+			totalSessions: number;
+			totalRecommendations: number;
+			topSize: string | null;
+			cells: Record<string, { count: number; percent: number }>;
+		}>;
+	};
+	topProducts?: Array<{
+		productId: string;
+		productTitle: string;
+		productHandle: string | null;
+		productImageUrl: string | null;
+		sessions: number;
+		recommendations: number;
+		topSize: string | null;
+		topSizePercent: number | null;
+		preferredFit: "tight" | "regular" | "loose" | null;
+		preferredFitIndex: 0 | 1 | 2 | null;
+		orders: number | null;
+		conversionPercent: number | null;
+	}>;
+	audienceProfile?: {
+		totalWithProfile: number;
+		sizeDistribution: Array<{ size: string; count: number; percent: number }>;
+		fitPreferenceDistribution: Array<{
+			fit: "tight" | "regular" | "loose";
+			fitIndex: 0 | 1 | 2;
+			count: number;
+			percent: number;
+		}>;
+		byGender: {
+			female: { count: number; percent: number; avgHeightCm: number | null; avgWeightKg: number | null };
+			male: { count: number; percent: number; avgHeightCm: number | null; avgWeightKg: number | null };
+		};
+	};
 };
