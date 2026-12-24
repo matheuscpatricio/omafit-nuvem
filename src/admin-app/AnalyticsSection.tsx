@@ -1,6 +1,16 @@
 import { useMemo, useState } from "react";
 import type { OmafitAnalyticsSummary } from "../shared/models";
-import { cardStyle, subtleTextStyle } from "./adminUi";
+import {
+	BlockStack,
+	Button,
+	ButtonGroup,
+	Card,
+	InlineStack,
+	Layout,
+	Page,
+	Text,
+	TextField,
+} from "@shopify/polaris";
 import { useI18n } from "./i18n";
 
 type AnalyticsCopy = {
@@ -367,21 +377,13 @@ function ProductThumb({ src, alt }: { src?: string | null; alt: string }) {
 
 function KpiCard({ label, value, subtext }: { label: string; value: string; subtext: string }) {
 	return (
-		<div
-			style={{
-				...cardStyle,
-				padding: "16px 18px",
-				display: "grid",
-				gap: 6,
-				minWidth: 0,
-			}}
-		>
-			<span style={{ fontSize: 12, fontWeight: 500, color: "#6B7280" }}>{label}</span>
-			<strong style={{ fontSize: 26, fontWeight: 700, color: "#111827", letterSpacing: "-0.02em", lineHeight: 1.15 }}>
-				{value}
-			</strong>
-			<span style={{ fontSize: 12, color: "#6B7280", lineHeight: 1.35 }}>{subtext}</span>
-		</div>
+		<Card>
+			<BlockStack gap="150">
+				<Text as="span" variant="bodySm" tone="subdued">{label}</Text>
+				<Text as="p" variant="headingLg">{value}</Text>
+				<Text as="span" variant="bodySm" tone="subdued">{subtext}</Text>
+			</BlockStack>
+		</Card>
 	);
 }
 
@@ -465,51 +467,43 @@ export function AnalyticsSection({
 	const audience = data?.audienceProfile;
 
 	return (
-		<div style={{ display: "grid", gap: 16 }}>
-			{/* Header + Filtro 7d / 30d / 90d */}
-			<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
-				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-					<div style={{ display: "grid", gap: 2 }}>
-						<strong style={{ fontSize: 18 }}>{copy.pageTitle}</strong>
-						<span style={subtleTextStyle}>{copy.pageSubtitle}</span>
-					</div>
-					<div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-						{(
-							[
-								{ value: "7", label: copy.period7 },
-								{ value: "30", label: copy.period30 },
-								{ value: "90", label: copy.period90 },
-							] as const
-						).map((opt) => (
-							<button
-								key={opt.value}
-								type="button"
-								className={
-									activePeriod === opt.value
-										? "omafit-admin-btn omafit-admin-btn--primary"
-										: "omafit-admin-btn omafit-admin-btn--secondary"
-								}
-								disabled={busy}
-								onClick={() => onChangeDays(opt.value)}
-							>
-								{opt.label}
-							</button>
-						))}
-						<button
-							type="button"
-							className="omafit-admin-btn omafit-admin-btn--secondary"
-							onClick={onReload}
-							disabled={busy}
-						>
-							{busy ? copy.loading : copy.reload}
-						</button>
-					</div>
-				</div>
-			</div>
+		<Page
+			title={copy.pageTitle}
+			subtitle={copy.pageSubtitle}
+			primaryAction={{
+				content: busy ? copy.loading : copy.reload,
+				onAction: onReload,
+				loading: busy,
+			}}
+		>
+			<Layout>
+				<Layout.Section>
+					<InlineStack align="end">
+						<ButtonGroup variant="segmented">
+							{(
+								[
+									{ value: "7", label: copy.period7 },
+									{ value: "30", label: copy.period30 },
+									{ value: "90", label: copy.period90 },
+								] as const
+							).map((opt) => (
+								<Button
+									key={opt.value}
+									pressed={activePeriod === opt.value}
+									disabled={busy}
+									onClick={() => onChangeDays(opt.value)}
+								>
+									{opt.label}
+								</Button>
+							))}
+						</ButtonGroup>
+					</InlineStack>
+				</Layout.Section>
 
 			{data ? (
 				<>
 					{/* 1. Barra de KPIs */}
+					<Layout.Section>
 					<div
 						style={{
 							display: "grid",
@@ -542,46 +536,40 @@ export function AnalyticsSection({
 						/>
 					</div>
 
+					</Layout.Section>
+
 					{/* 2. Mapa de calor: Produto × Tamanho */}
-					<div style={{ ...cardStyle, display: "grid", gap: 14 }}>
-						<div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-							<div style={{ display: "grid", gap: 2 }}>
-								<strong style={{ fontSize: 16 }}>{copy.heatmapTitle}</strong>
-								<span style={{ ...subtleTextStyle, fontSize: 13 }}>{copy.heatmapSubtitle}</span>
-							</div>
-							<div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-								<input
-									type="search"
-									className="omafit-admin-input"
-									value={heatmapQuery}
-									onChange={(e) => setHeatmapQuery(e.target.value)}
-									placeholder={copy.heatmapSearchPlaceholder}
-									style={{ minWidth: 200 }}
-								/>
-								<button
-									type="button"
-									className={
-										heatmapMode === "top15"
-											? "omafit-admin-btn omafit-admin-btn--primary"
-											: "omafit-admin-btn omafit-admin-btn--secondary"
-									}
-									onClick={() => setHeatmapMode("top15")}
-								>
-									{copy.heatmapTop15}
-								</button>
-								<button
-									type="button"
-									className={
-										heatmapMode === "all"
-											? "omafit-admin-btn omafit-admin-btn--primary"
-											: "omafit-admin-btn omafit-admin-btn--secondary"
-									}
-									onClick={() => setHeatmapMode("all")}
-								>
-									{copy.heatmapAll} ({heatmap.products?.length || 0})
-								</button>
-							</div>
-						</div>
+					<Layout.Section>
+					<Card>
+						<BlockStack gap="400">
+							<InlineStack align="space-between" blockAlign="start" wrap gap="300">
+								<BlockStack gap="100">
+									<Text as="h2" variant="headingMd">{copy.heatmapTitle}</Text>
+									<Text as="p" variant="bodySm" tone="subdued">{copy.heatmapSubtitle}</Text>
+								</BlockStack>
+								<InlineStack gap="200" blockAlign="center" wrap>
+									<div style={{ minWidth: 200 }}>
+										<TextField
+											label={copy.heatmapSearchPlaceholder}
+											labelHidden
+											autoComplete="off"
+											value={heatmapQuery}
+											onChange={(val) => setHeatmapQuery(val)}
+											placeholder={copy.heatmapSearchPlaceholder}
+											clearButton
+											onClearButtonClick={() => setHeatmapQuery("")}
+										/>
+									</div>
+									<ButtonGroup variant="segmented">
+										<Button pressed={heatmapMode === "top15"} onClick={() => setHeatmapMode("top15")}>
+											{copy.heatmapTop15}
+										</Button>
+										<Button pressed={heatmapMode === "all"} onClick={() => setHeatmapMode("all")}>
+											{`${copy.heatmapAll} (${heatmap.products?.length || 0})`}
+										</Button>
+									</ButtonGroup>
+								</InlineStack>
+							</InlineStack>
 
 						{visibleHeatmapProducts.length > 0 && heatmap.sizes?.length > 0 ? (
 							<>
@@ -765,16 +753,20 @@ export function AnalyticsSection({
 								</div>
 							</>
 						) : (
-							<span style={subtleTextStyle}>{copy.heatmapEmpty}</span>
+							<Text as="p" variant="bodySm" tone="subdued">{copy.heatmapEmpty}</Text>
 						)}
-					</div>
+						</BlockStack>
+					</Card>
+					</Layout.Section>
 
 					{/* 3. Ranking de Produtos */}
-					<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
-						<div style={{ display: "grid", gap: 2 }}>
-							<strong style={{ fontSize: 16 }}>{copy.rankingTitle}</strong>
-							<span style={{ ...subtleTextStyle, fontSize: 13 }}>{copy.rankingSubtitle}</span>
-						</div>
+					<Layout.Section>
+					<Card>
+						<BlockStack gap="300">
+							<BlockStack gap="100">
+								<Text as="h2" variant="headingMd">{copy.rankingTitle}</Text>
+								<Text as="p" variant="bodySm" tone="subdued">{copy.rankingSubtitle}</Text>
+							</BlockStack>
 
 						{topProducts.length > 0 ? (
 							<div style={{ overflowX: "auto" }}>
@@ -833,18 +825,22 @@ export function AnalyticsSection({
 								</table>
 							</div>
 						) : (
-							<span style={subtleTextStyle}>{copy.rankingEmpty}</span>
+							<Text as="p" variant="bodySm" tone="subdued">{copy.rankingEmpty}</Text>
 						)}
-					</div>
+						</BlockStack>
+					</Card>
+					</Layout.Section>
 
 					{/* 4. Perfil do Público (1 bloco compacto) */}
-					<div style={{ ...cardStyle, display: "grid", gap: 14 }}>
-						<div style={{ display: "grid", gap: 2 }}>
-							<strong style={{ fontSize: 16 }}>{copy.audienceTitle}</strong>
-							<span style={{ ...subtleTextStyle, fontSize: 13 }}>
-								{copy.audienceSubtitle(audience?.totalWithProfile ?? 0)}
-							</span>
-						</div>
+					<Layout.Section>
+					<Card>
+						<BlockStack gap="400">
+							<BlockStack gap="100">
+								<Text as="h2" variant="headingMd">{copy.audienceTitle}</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{copy.audienceSubtitle(audience?.totalWithProfile ?? 0)}
+								</Text>
+							</BlockStack>
 
 						<div
 							style={{
@@ -937,11 +933,18 @@ export function AnalyticsSection({
 								))}
 							</div>
 						</div>
-					</div>
+						</BlockStack>
+					</Card>
+					</Layout.Section>
 				</>
 			) : (
-				<div style={cardStyle}>{copy.noData}</div>
+				<Layout.Section>
+					<Card>
+						<Text as="p" variant="bodyMd" tone="subdued">{copy.noData}</Text>
+					</Card>
+				</Layout.Section>
 			)}
-		</div>
+			</Layout>
+		</Page>
 	);
 }

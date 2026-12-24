@@ -8,12 +8,32 @@ import {
 import { authorizedFetch, setAdminSessionTokenProvider } from "./adminFetch";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode, Component } from "react";
 import { I18nProvider, useI18n } from "./i18n";
+import {
+	AppProvider as PolarisAppProvider,
+	Badge,
+	Banner,
+	BlockStack,
+	Button,
+	Card,
+	Divider,
+	InlineGrid,
+	InlineStack,
+	Layout,
+	Page,
+	ProgressBar,
+	Spinner,
+	Text,
+} from "@shopify/polaris";
+import "@shopify/polaris/build/esm/styles.css";
+import enTranslations from "@shopify/polaris/locales/en.json";
+import esTranslations from "@shopify/polaris/locales/es.json";
+import ptBRTranslations from "@shopify/polaris/locales/pt-BR.json";
 import { OmafitBrandBanner } from "./OmafitBrandBanner";
 import { SizeChartsSection } from "./SizeChartsSection";
 import { TryOnMarketingSection } from "./TryOnMarketingSection";
 import { AnalyticsSection } from "./AnalyticsSection";
 import { WidgetSection } from "./WidgetSection";
-import { cardStyle, navigateOutOfAdminIframe, subtleTextStyle } from "./adminUi";
+import { navigateOutOfAdminIframe } from "./adminUi";
 import "./omafit-brand.css";
 import type {
 	OmafitAdminContext,
@@ -23,26 +43,6 @@ import type {
 } from "../shared/models";
 
 type SectionId = "dashboard" | "billing" | "widget" | "size-charts" | "analytics" | "try-on-marketing";
-
-type BillingDebugSnapshot = {
-	effectiveConceptCode?: string;
-	effectiveServiceId?: string;
-	billingMode?: string;
-	recordPendingOverageAmount?: number;
-	checks?: {
-		nativeBillingReady?: boolean;
-		selfBillingReady?: boolean;
-		selfBillingActive?: boolean;
-		chargesReady?: boolean;
-		webhooksReady?: boolean;
-		likelySelfBilling?: boolean;
-		issues?: string[];
-		recommendations?: string[];
-	};
-	webhookState?: {
-		events?: Array<{ event?: string; url?: string }>;
-	};
-};
 
 type WebhookSyncReport = {
 	skipped?: boolean;
@@ -471,24 +471,187 @@ function AppContent({ nexo, store }: AdminAppProps) {
 		}
 	}, [t, withStoreQuery]);
 
+	const polarisCopy = useMemo(() => {
+		const normalized = String(context?.store.language || store.language || "pt").toLowerCase();
+		if (normalized.startsWith("en")) {
+			return {
+				title: "Omafit Dashboard",
+				subtitle: "Welcome to Omafit virtual try-on",
+				helpBefore: "If you have questions about how to implement Omafit in your store, ",
+				helpLink: "click here",
+				loadingData: "Loading data...",
+				accountInfo: "Account information",
+				store: "Store",
+				currentPlan: "Current plan",
+				billingStatus: "Billing status",
+				noPlan: "No plan",
+				active: "Active",
+				inactive: "Inactive",
+				pending: "Pending",
+				cancelled: "Cancelled",
+				none: "None",
+				monthlyUsage: "Monthly usage",
+				imagesGenerated: "Try-on sessions generated",
+				remaining: "Remaining",
+				noPlanActive: "No active plan",
+				noPlanMessage: "You don't have an active plan yet. Choose a plan to start using Omafit.",
+				quickActions: "Quick actions",
+				managePlan: "Manage plan",
+				choosePlan: "Choose plan",
+				configureWidget: "Configure widget",
+				configureSizeCharts: "Configure size charts",
+				viewAnalytics: "View Analytics",
+				bestPracticesTitle: "Tips to get the best from Omafit",
+				bestPracticesSubtitle: "Best practices to improve size recommendations, try-on quality, and conversion.",
+				bestPractices: [
+					"• Use front-facing product photos with good lighting, high resolution, and clean background.",
+					"• Keep product variants (color, size, and availability) well defined and up to date.",
+					"• Organize collections with clear, consistent handles to improve rules and size chart mapping.",
+					"• Configure size charts by collection and gender using real measurements from your products.",
+					"• Avoid duplicate titles and incomplete descriptions; standardized catalog data improves UX and analytics.",
+				],
+				aboutOmafit: "About Omafit",
+				aboutDescription:
+					"Omafit is an AI-powered virtual try-on that lets your customers try your clothes virtually, increasing purchase confidence and reducing returns.",
+				learnMore: "Learn more",
+				support: "Support",
+				billingBack: "Dashboard",
+				billingUsageTitle: "Current plan usage",
+				billingAvailablePlans: "Available plans",
+				billingAvailablePlansSub: "Choose the plan that best fits your store volume.",
+			};
+		}
+		if (normalized.startsWith("es")) {
+			return {
+				title: "Panel Omafit",
+				subtitle: "Bienvenido al probador virtual Omafit",
+				helpBefore: "Si tienes dudas sobre cómo implementar Omafit en tu tienda, ",
+				helpLink: "haz clic aquí",
+				loadingData: "Cargando datos...",
+				accountInfo: "Datos de la cuenta",
+				store: "Tienda",
+				currentPlan: "Plan actual",
+				billingStatus: "Estado de facturación",
+				noPlan: "Sin plan",
+				active: "Activo",
+				inactive: "Inactivo",
+				pending: "Pendiente",
+				cancelled: "Cancelado",
+				none: "Ninguno",
+				monthlyUsage: "Uso mensual",
+				imagesGenerated: "Sesiones de try-on generadas",
+				remaining: "Restantes",
+				noPlanActive: "Ningún plan activo",
+				noPlanMessage: "Aún no tienes un plan activo. Elige un plan para usar Omafit.",
+				quickActions: "Acciones rápidas",
+				managePlan: "Gestionar plan",
+				choosePlan: "Elegir plan",
+				configureWidget: "Configurar widget",
+				configureSizeCharts: "Configurar guías de tallas",
+				viewAnalytics: "Ver analíticas",
+				bestPracticesTitle: "Consejos para obtener lo mejor de Omafit",
+				bestPracticesSubtitle:
+					"Buenas prácticas para mejorar la recomendación de talla, la calidad del try-on y la conversión.",
+				bestPractices: [
+					"• Usa fotos frontales del producto, con buena iluminación, alta resolución y fondo limpio.",
+					"• Mantén las variantes del producto (color, talla y disponibilidad) bien definidas y actualizadas.",
+					"• Organiza las colecciones con handles claros y consistentes para mejorar reglas y mapeo de tablas de tallas.",
+					"• Configura tablas de tallas por colección y género usando medidas reales de tus productos.",
+					"• Evita títulos duplicados y descripciones incompletas; un catálogo estandarizado mejora la UX y las analíticas.",
+				],
+				aboutOmafit: "Sobre Omafit",
+				aboutDescription:
+					"Omafit es un probador virtual con IA que permite a tus clientes probarse la ropa virtualmente, aumentando la confianza de compra y reduciendo devoluciones.",
+				learnMore: "Saber más",
+				support: "Soporte",
+				billingBack: "Inicio",
+				billingUsageTitle: "Uso del plan actual",
+				billingAvailablePlans: "Planes disponibles",
+				billingAvailablePlansSub: "Elige el plan que mejor se adapte al volumen de tu tienda.",
+			};
+		}
+		return {
+			title: "Dashboard Omafit",
+			subtitle: "Bem-vindo ao provador virtual Omafit",
+			helpBefore: "Caso tenha dúvidas de como implementar o Omafit na sua loja, ",
+			helpLink: "clique aqui",
+			loadingData: "Carregando dados...",
+			accountInfo: "Informações da Conta",
+			store: "Loja",
+			currentPlan: "Plano Atual",
+			billingStatus: "Status do Plano",
+			noPlan: "Sem Plano",
+			active: "Ativo",
+			inactive: "Inativo",
+			pending: "Pendente",
+			cancelled: "Cancelado",
+			none: "Nenhum",
+			monthlyUsage: "Uso do Mês",
+			imagesGenerated: "Sessões de try-on geradas",
+			remaining: "Restantes",
+			noPlanActive: "Nenhum plano ativo",
+			noPlanMessage: "Você ainda não possui um plano ativo. Escolha um plano para começar a usar o Omafit.",
+			quickActions: "Ações Rápidas",
+			managePlan: "Gerenciar Plano",
+			choosePlan: "Escolher Plano",
+			configureWidget: "Configurar Widget",
+			configureSizeCharts: "Configurar Tabelas de Medidas",
+			viewAnalytics: "Ver Dados",
+			bestPracticesTitle: "Dicas para melhores resultados com o Omafit",
+			bestPracticesSubtitle:
+				"Boas práticas para melhorar recomendação de tamanho, qualidade do try-on e conversão.",
+			bestPractices: [
+				"• Use fotos frontais do produto, bem iluminadas, com boa resolução e fundo limpo.",
+				"• Mantenha variantes de produto (cor, tamanho e disponibilidade) bem definidas e atualizadas.",
+				"• Organize coleções com handles claros e consistentes para facilitar regras e tabelas de medidas.",
+				"• Configure tabelas de medidas por coleção e gênero, com referências reais da sua modelagem.",
+				"• Evite títulos duplicados e descrições incompletas; padronização melhora experiência e análise.",
+			],
+			aboutOmafit: "Sobre o Omafit",
+			aboutDescription:
+				"O Omafit é um provador virtual alimentado por IA que permite que seus clientes experimentem suas roupas virtualmente, aumentando a confiança na compra e reduzindo devoluções.",
+			learnMore: "Saiba Mais",
+			support: "Suporte",
+			billingBack: "Início",
+			billingUsageTitle: "Uso do plano atual",
+			billingAvailablePlans: "Planos disponíveis",
+			billingAvailablePlansSub: "Escolha o plano ideal para o volume da sua loja.",
+		};
+	}, [context?.store.language, store.language]);
+
 	if (loading) {
 		return (
-			<div className="omafit-brand-shell omafit-admin">
-				<div className="omafit-brand-shell__content omafit-admin__shell">
-					<div className="omafit-admin-card">{t("common.loading")}</div>
-				</div>
+			<div className="omafit-polaris-shell">
+				<Page title={polarisCopy.title}>
+					<Layout>
+						<Layout.Section>
+							<Card>
+								<BlockStack gap="400" inlineAlign="center">
+									<Spinner size="large" />
+									<Text as="p" variant="bodyMd">
+										{polarisCopy.loadingData}
+									</Text>
+								</BlockStack>
+							</Card>
+						</Layout.Section>
+					</Layout>
+				</Page>
 			</div>
 		);
 	}
 
 	const whatsappMarketingEnabled = context?.billing.whatsapp_marketing_enabled === true;
+	const hasWebhookError = Boolean(
+		syncReport?.results?.some((item) => item.status === "error") ||
+			(syncReport?.skipped && syncReport.reason),
+	);
 
 	return (
-		<div className="omafit-brand-shell omafit-admin">
-			<div className="omafit-brand-shell__content omafit-admin__shell">
+		<div className="omafit-polaris-shell">
+			<div className="omafit-polaris-shell__header">
 				<OmafitBrandBanner variant={section === "dashboard" ? "hero" : "compact"} />
 
-				<nav className="omafit-admin-nav">
+				<nav className="omafit-polaris-nav" aria-label="Navegação Omafit">
 					{(
 						[
 							["dashboard", t("nav.dashboard")],
@@ -504,7 +667,7 @@ function AppContent({ nexo, store }: AdminAppProps) {
 						<button
 							key={id}
 							type="button"
-							className={`omafit-admin-nav__item${section === id ? " omafit-admin-nav__item--active" : ""}`}
+							className={`omafit-polaris-nav__item${section === id ? " omafit-polaris-nav__item--active" : ""}`}
 							onClick={() => setSection(id)}
 						>
 							{label}
@@ -512,68 +675,52 @@ function AppContent({ nexo, store }: AdminAppProps) {
 					))}
 				</nav>
 
-				{notice ? <div className="omafit-admin-alert omafit-admin-alert--success">{notice}</div> : null}
-
-				{error ? <div className="omafit-admin-alert omafit-admin-alert--error">{error}</div> : null}
-
-				{context?.billing.status && context.billing.status !== "active" ? (
-					<div className="omafit-admin-alert omafit-admin-alert--warning">{t("billing.inactiveBanner")}</div>
-				) : null}
-
-				{section === "dashboard" && context?.privacy?.dataRequests?.length ? (
-					<div className="omafit-admin-alert omafit-admin-alert--warning">
-						<p>
-							{t("dashboard.privacyDataRequest", {
-								count: context.privacy.dataRequests.length,
-							})}
-						</p>
-						<ul>
-							{context.privacy.dataRequests.map((request) => (
-								<li key={`${request.requestId}-${request.createdAt}`}>
-									{request.createdAt ? new Date(request.createdAt).toLocaleString() : request.requestId}
-									{request.measurements?.[0]?.height
-										? ` · ${request.measurements[0].height} cm`
-										: ""}
-									{request.measurements?.[0]?.weight
-										? ` · ${request.measurements[0].weight} kg`
-										: ""}
-									{request.sessions?.[0]?.recommended_size
-										? ` · ${request.sessions[0].recommended_size}`
-										: ""}
-								</li>
-							))}
-						</ul>
+				{notice || error ? (
+					<div style={{ marginTop: 12 }}>
+						<BlockStack gap="200">
+							{notice ? (
+								<Banner tone="success" onDismiss={() => setNotice(null)}>
+									<p>{notice}</p>
+								</Banner>
+							) : null}
+							{error ? (
+								<Banner tone="critical" onDismiss={() => setError(null)}>
+									<p>{error}</p>
+								</Banner>
+							) : null}
+						</BlockStack>
 					</div>
 				) : null}
+			</div>
 
-				{section === "dashboard" && context ? (
-					<DashboardSection
-						context={context}
-						onSelectSection={setSection}
-						onSyncStore={syncStore}
-						syncBusy={busyAction === "sync"}
-						syncReport={syncReport}
-						onReconnect={() => {
-							if (!context.auth.authUrl) return;
-							navigateOutOfAdminIframe(context.auth.authUrl);
-						}}
-					/>
-				) : null}
+			{section === "dashboard" && context ? (
+				<DashboardSection
+					context={context}
+					copy={polarisCopy}
+					onSelectSection={setSection}
+					onSyncStore={syncStore}
+					syncBusy={busyAction === "sync"}
+					syncReport={hasWebhookError ? syncReport : null}
+					onReconnect={() => {
+						if (!context.auth.authUrl) return;
+						navigateOutOfAdminIframe(context.auth.authUrl);
+					}}
+				/>
+			) : null}
 
-				{section === "billing" && context ? (
-					<BillingSection
-						context={context}
-						onActivatePlan={activatePlan}
-						onOpenPortal={openBillingPortal}
-						busyAction={busyAction}
-						withStoreQuery={withStoreQuery}
-						onSyncStore={syncStore}
-						syncBusy={busyAction === "sync"}
-						syncReport={syncReport}
-					/>
-				) : null}
+			{section === "billing" && context ? (
+				<BillingSection
+					context={context}
+					copy={polarisCopy}
+					onSelectSection={setSection}
+					onActivatePlan={activatePlan}
+					onOpenPortal={openBillingPortal}
+					busyAction={busyAction}
+				/>
+			) : null}
 
-				{section === "widget" && context ? (
+			{section === "widget" && context ? (
+				<div className="omafit-polaris-shell__legacy-section">
 					<WidgetSection
 						config={widgetConfig}
 						collections={collections}
@@ -586,9 +733,11 @@ function AppContent({ nexo, store }: AdminAppProps) {
 						logoUploading={busyAction === "logo-upload"}
 						heroUploading={heroUploading}
 					/>
-				) : null}
+				</div>
+			) : null}
 
-				{section === "size-charts" ? (
+			{section === "size-charts" ? (
+				<div className="omafit-polaris-shell__legacy-section">
 					<SizeChartsSection
 						collections={collections}
 						withStoreQuery={withStoreQuery}
@@ -600,124 +749,95 @@ function AppContent({ nexo, store }: AdminAppProps) {
 							setError(message);
 						}}
 					/>
-				) : null}
-
-				{section === "analytics" ? (
-					<AnalyticsSection
-						days={days}
-						onChangeDays={setDays}
-						onReload={loadAnalytics}
-						busy={busyAction === "analytics"}
-						data={analytics}
-					/>
-				) : null}
-
-				{section === "try-on-marketing" ? (
-					<TryOnMarketingSection
-						collections={collections}
-						withStoreQuery={withStoreQuery}
-						planLocked={!whatsappMarketingEnabled}
-						onUpgrade={() => setSection("billing")}
-						onNotice={(message) => {
-							setNotice(message);
-							setError(null);
-						}}
-						onError={(message) => {
-							setError(message);
-						}}
-					/>
-				) : null}
-			</div>
-		</div>
-	);
-}
-
-function webhookStatusLabel(
-	row: { status: string },
-	t: (key: string, vars?: Record<string, string | number | null>) => string,
-) {
-	if (row.status === "created") return t("dashboard.webhookStatus.created");
-	if (row.status === "existing") return t("dashboard.webhookStatus.existing");
-	if (row.status === "conflict") return t("dashboard.webhookStatus.conflict");
-	return t("dashboard.webhookStatus.failed");
-}
-
-function webhookRowDetail(
-	row: {
-		status: string;
-		error?: string;
-		existingUrl?: string;
-		httpStatus?: number;
-	},
-	t: (key: string, vars?: Record<string, string | number | null>) => string,
-) {
-	if (row.error === "missing_read_orders_scope") {
-		return t("dashboard.webhookError.missingOrdersScope");
-	}
-	if (row.status === "conflict" && row.existingUrl) {
-		return t("dashboard.webhookError.conflictUrl", { url: row.existingUrl });
-	}
-	if (row.error) {
-		return t("dashboard.webhookError.api", {
-			status: row.httpStatus || "—",
-			message: row.error,
-		});
-	}
-	return null;
-}
-
-function WebhookSyncReportView({
-	report,
-	t,
-}: {
-	report: WebhookSyncReport | null;
-	t: (key: string, vars?: Record<string, string | number | null>) => string;
-}) {
-	if (!report) return null;
-	if (report.skipped) {
-		return (
-			<div className="omafit-admin-alert omafit-admin-alert--warning">
-				{t("dashboard.webhookSyncSkipped", { reason: report.reason || "—" })}
-			</div>
-		);
-	}
-	const orderPaid = report.results?.find((row) => row.event === "order/paid");
-	return (
-		<div style={{ display: "grid", gap: 8 }}>
-			<strong>{t("dashboard.webhookSyncTitle")}</strong>
-			{report.hasOrdersScope === false ? (
-				<div className="omafit-admin-alert omafit-admin-alert--warning">
-					{t("dashboard.webhookMissingOrdersScope")}
 				</div>
 			) : null}
-			<ul style={{ margin: 0, paddingLeft: 18 }}>
-				{(report.results || []).map((row) => {
-					const detail = webhookRowDetail(row, t);
-					return (
-						<li key={row.event} style={subtleTextStyle}>
-							{row.event}: {webhookStatusLabel(row, t)}
-							{detail ? (
-								<div style={{ marginTop: 4, fontSize: 12 }}>{detail}</div>
-							) : null}
-						</li>
-					);
-				})}
-			</ul>
-			{orderPaid?.status === "existing" || orderPaid?.status === "created" ? (
-				<span className="omafit-admin-pill omafit-admin-pill--success">
-					{t("dashboard.orderPaidReady")}
-				</span>
-			) : (
-				<span className="omafit-admin-pill omafit-admin-pill--warning">
-					{t("dashboard.orderPaidMissing")}
-				</span>
-			)}
+
+			{section === "analytics" ? (
+				<AnalyticsSection
+					days={days}
+					onChangeDays={setDays}
+					onReload={loadAnalytics}
+					busy={busyAction === "analytics"}
+					data={analytics}
+				/>
+			) : null}
+
+			{section === "try-on-marketing" ? (
+				<TryOnMarketingSection
+					collections={collections}
+					withStoreQuery={withStoreQuery}
+					planLocked={!whatsappMarketingEnabled}
+					onUpgrade={() => setSection("billing")}
+					onNotice={(message) => {
+						setNotice(message);
+						setError(null);
+					}}
+					onError={(message) => {
+						setError(message);
+					}}
+				/>
+			) : null}
 		</div>
 	);
+}
+
+type PolarisDashboardCopy = {
+	title: string;
+	subtitle: string;
+	helpBefore: string;
+	helpLink: string;
+	loadingData: string;
+	accountInfo: string;
+	store: string;
+	currentPlan: string;
+	billingStatus: string;
+	noPlan: string;
+	active: string;
+	inactive: string;
+	pending: string;
+	cancelled: string;
+	none: string;
+	monthlyUsage: string;
+	imagesGenerated: string;
+	remaining: string;
+	noPlanActive: string;
+	noPlanMessage: string;
+	quickActions: string;
+	managePlan: string;
+	choosePlan: string;
+	configureWidget: string;
+	configureSizeCharts: string;
+	viewAnalytics: string;
+	bestPracticesTitle: string;
+	bestPracticesSubtitle: string;
+	bestPractices: string[];
+	aboutOmafit: string;
+	aboutDescription: string;
+	learnMore: string;
+	support: string;
+	billingBack: string;
+	billingUsageTitle: string;
+	billingAvailablePlans: string;
+	billingAvailablePlansSub: string;
+};
+
+function getBillingBadgeProps(
+	status: string | null | undefined,
+	copy: PolarisDashboardCopy,
+): { tone: "success" | "warning" | "critical" | "info"; label: string } {
+	const normalized = String(status || "").toLowerCase();
+	if (!normalized) return { tone: "critical", label: copy.noPlan };
+	if (normalized === "active") return { tone: "success", label: copy.active };
+	if (normalized === "pending") return { tone: "warning", label: copy.pending };
+	if (normalized === "cancelled" || normalized === "canceled")
+		return { tone: "critical", label: copy.cancelled };
+	if (normalized === "inactive") return { tone: "critical", label: copy.inactive };
+	return { tone: "info", label: status || copy.noPlan };
 }
 
 function DashboardSection({
 	context,
+	copy,
 	onReconnect,
 	onSelectSection,
 	onSyncStore,
@@ -725,6 +845,7 @@ function DashboardSection({
 	syncReport,
 }: {
 	context: OmafitAdminContext;
+	copy: PolarisDashboardCopy;
 	onReconnect: () => void;
 	onSelectSection: (section: SectionId) => void;
 	onSyncStore: () => Promise<void>;
@@ -733,489 +854,499 @@ function DashboardSection({
 }) {
 	const { t } = useI18n();
 	const usage = context.billing.usage;
-	const showUsage = context.billing.status === "active";
+	const isActive = String(context.billing.status || "").toLowerCase() === "active";
+	const currentPlan = isActive ? context.billing.plan : null;
+	const statusBadge = getBillingBadgeProps(context.billing.status, copy);
 	const imagesIncluded = usage.imagesIncluded;
 	const imagesUsed = usage.imagesUsed;
+	const percentage = Math.max(0, Math.min(100, Math.round(Number(usage.percentage) || 0)));
+	const percentageLabel = (usage as typeof usage & { percentageLabel?: string }).percentageLabel || `${percentage}%`;
 	const usageLabel =
 		usage.unlimited || imagesIncluded <= 0
 			? String(imagesUsed)
-			: `${imagesUsed} / ${imagesIncluded}`;
+			: `${imagesUsed} / ${imagesIncluded} (${percentageLabel})`;
 
 	return (
-		<div style={{ display: "grid", gap: 20 }}>
-			<div
-				style={{
-					display: "grid",
-					gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-					gap: 16,
-				}}
-			>
-				<StatCard label={t("dashboard.storeName")} value={context.store.name} />
-				<StatCard label={t("dashboard.storeUrl")} value={context.store.url || "—"} />
-				<StatCard
-					label={t("dashboard.plan")}
-					value={getPlanDisplayName(context.billing.plans, context.billing.plan)}
-				/>
-			</div>
+		<Page title={copy.title} subtitle={copy.subtitle}>
+			<Layout>
+				<Layout.Section>
+					<Banner tone="info">
+						<Text as="p" variant="bodyMd">
+							{copy.helpBefore}
+							<a
+								href="https://www.youtube.com/watch?v=PjvUxpgHik4&t=4s"
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								{copy.helpLink}
+							</a>
+						</Text>
+					</Banner>
+				</Layout.Section>
 
-			<div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 16 }}>
-				<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
-					<strong>{t("dashboard.quickActions")}</strong>
-					<div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-						<ActionButton onClick={() => onSelectSection("widget")}>{t("dashboard.widgetAction")}</ActionButton>
-						<ActionButton onClick={() => onSelectSection("analytics")}>{t("dashboard.analyticsAction")}</ActionButton>
-						<ActionButton onClick={() => onSelectSection("billing")}>{t("dashboard.billingAction")}</ActionButton>
-						<ActionButton onClick={() => onSelectSection("size-charts")}>{t("dashboard.sizeChartsAction")}</ActionButton>
-					</div>
-				</div>
-
-				<div style={{ ...cardStyle, display: "grid", gap: 10 }}>
-					<strong>{t("dashboard.authStatus")}</strong>
-					<StatusPill
-						label={context.auth.connected ? t("common.connected") : t("common.disconnected")}
-						tone={context.auth.connected ? "success" : "warning"}
-					/>
-					<span style={subtleTextStyle}>
-						{context.auth.connected
-							? t("dashboard.connectedDescription")
-							: t("dashboard.reconnectNeeded")}
-					</span>
-					{context.auth.lastSyncAt ? (
-						<span style={subtleTextStyle}>
-							{t("dashboard.lastSync")}: {new Date(context.auth.lastSyncAt).toLocaleString()}
-						</span>
-					) : null}
-					{context.auth.connected ? (
-						<button
-							type="button"
-							className="omafit-admin-btn omafit-admin-btn--primary"
-							onClick={() => void onSyncStore()}
-							disabled={syncBusy}
+				{!context.auth.connected ? (
+					<Layout.Section>
+						<Banner
+							tone="warning"
+							title={t("dashboard.authStatus")}
+							action={{ content: t("nav.reconnect"), onAction: onReconnect }}
 						>
-							{syncBusy ? t("common.loading") : t("dashboard.syncStore")}
-						</button>
-					) : null}
-					{!context.auth.connected ? (
-						<button type="button" className="omafit-admin-btn omafit-admin-btn--primary" onClick={onReconnect}>
-							{t("nav.reconnect")}
-						</button>
-					) : null}
-				</div>
-			</div>
+							<p>{t("dashboard.reconnectNeeded")}</p>
+						</Banner>
+					</Layout.Section>
+				) : null}
 
-			{syncReport ? (
-				<div style={{ ...cardStyle, display: "grid", gap: 10 }}>
-					<span style={subtleTextStyle}>{t("dashboard.syncHint")}</span>
-					<WebhookSyncReportView report={syncReport} t={t} />
-				</div>
-			) : null}
+				{syncReport ? (
+					<Layout.Section>
+						<Banner
+							tone="warning"
+							title={t("dashboard.syncStore")}
+							action={{
+								content: syncBusy ? t("common.loading") : t("dashboard.syncStore"),
+								onAction: () => void onSyncStore(),
+							}}
+						>
+							<p>{syncReport.reason || t("dashboard.syncHint")}</p>
+						</Banner>
+					</Layout.Section>
+				) : null}
 
-			{showUsage ? (
-				<div style={{ ...cardStyle, display: "grid", gap: 14 }}>
-					<strong style={{ fontSize: 16 }}>{t("dashboard.monthlyUsage")}</strong>
-					<div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-						<span style={{ fontWeight: 600 }}>{t("dashboard.imagesGenerated")}</span>
-						<strong style={{ fontSize: 18 }}>{usageLabel}</strong>
-					</div>
-					{!usage.unlimited && imagesIncluded > 0 ? (
-						<>
-							<UsageProgressBar percentage={usage.percentage} />
-							<div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-								<span style={subtleTextStyle}>{t("dashboard.remaining")}</span>
-								<span>
-									{usage.remaining ?? 0} {t("dashboard.imagesUnit")}
-								</span>
-							</div>
-						</>
-					) : usage.unlimited ? (
-						<div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-							<span style={subtleTextStyle}>{t("dashboard.remaining")}</span>
-							<span>{t("billing.unlimited")}</span>
-						</div>
-					) : null}
-					{!usage.unlimited && imagesIncluded > 0 && usage.extraImages > 0 ? (
-						<div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-							<span style={subtleTextStyle}>{t("dashboard.extraImagesLabel")}</span>
-							<strong>
-								{usage.extraImages} {t("dashboard.imagesUnit")}
-							</strong>
-						</div>
-					) : null}
-				</div>
-			) : null}
-		</div>
+				{context.privacy?.dataRequests?.length ? (
+					<Layout.Section>
+						<Banner tone="warning">
+							<BlockStack gap="200">
+								<Text as="p" variant="bodyMd">
+									{t("dashboard.privacyDataRequest", {
+										count: context.privacy.dataRequests.length,
+									})}
+								</Text>
+								<BlockStack gap="100">
+									{context.privacy.dataRequests.map((request) => (
+										<Text
+											as="p"
+											variant="bodySm"
+											key={`${request.requestId}-${request.createdAt}`}
+										>
+											{request.createdAt
+												? new Date(request.createdAt).toLocaleString()
+												: request.requestId}
+											{request.measurements?.[0]?.height
+												? ` · ${request.measurements[0].height} cm`
+												: ""}
+											{request.measurements?.[0]?.weight
+												? ` · ${request.measurements[0].weight} kg`
+												: ""}
+											{request.sessions?.[0]?.recommended_size
+												? ` · ${request.sessions[0].recommended_size}`
+												: ""}
+										</Text>
+									))}
+								</BlockStack>
+							</BlockStack>
+						</Banner>
+					</Layout.Section>
+				) : null}
+
+				<Layout.Section>
+					<Card>
+						<BlockStack gap="400">
+							<Text variant="headingMd" as="h2">
+								{copy.accountInfo}
+							</Text>
+
+							<BlockStack gap="300">
+								<InlineStack align="space-between" blockAlign="center">
+									<Text as="span" variant="bodyMd" tone="subdued">
+										{copy.store}
+									</Text>
+									<Text as="span" variant="bodyMd" fontWeight="semibold">
+										{context.store.name || context.store.url || "—"}
+									</Text>
+								</InlineStack>
+
+								<InlineStack align="space-between" blockAlign="center">
+									<Text as="span" variant="bodyMd" tone="subdued">
+										{copy.currentPlan}
+									</Text>
+									<Text as="span" variant="bodyMd" fontWeight="semibold">
+										{currentPlan
+											? getPlanDisplayName(context.billing.plans, currentPlan)
+											: copy.none}
+									</Text>
+								</InlineStack>
+
+								<InlineStack align="space-between" blockAlign="center">
+									<Text as="span" variant="bodyMd" tone="subdued">
+										{copy.billingStatus}
+									</Text>
+									<Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
+								</InlineStack>
+							</BlockStack>
+						</BlockStack>
+					</Card>
+				</Layout.Section>
+
+				{isActive ? (
+					<Layout.Section>
+						<Card>
+							<BlockStack gap="400">
+								<Text variant="headingMd" as="h2">
+									{copy.monthlyUsage}
+								</Text>
+
+								<BlockStack gap="300">
+									<InlineStack align="space-between" blockAlign="center">
+										<Text as="span" variant="bodyLg" fontWeight="semibold">
+											{copy.imagesGenerated}
+										</Text>
+										<Text as="span" variant="bodyLg" fontWeight="bold">
+											{usageLabel}
+										</Text>
+									</InlineStack>
+
+									{!usage.unlimited && imagesIncluded > 0 ? (
+										<ProgressBar
+											progress={percentage}
+											tone={percentage > 70 ? "highlight" : "success"}
+										/>
+									) : null}
+
+									{!usage.unlimited && imagesIncluded > 0 ? (
+										<InlineStack align="space-between" blockAlign="center">
+											<Text as="span" variant="bodySm" tone="subdued">
+												{copy.remaining}
+											</Text>
+											<Text as="span" variant="bodySm" fontWeight="semibold">
+												{Math.max(0, imagesIncluded - imagesUsed)}
+											</Text>
+										</InlineStack>
+									) : null}
+								</BlockStack>
+							</BlockStack>
+						</Card>
+					</Layout.Section>
+				) : (
+					<Layout.Section>
+						<Banner tone="warning" title={copy.noPlanActive}>
+							<p>{copy.noPlanMessage}</p>
+						</Banner>
+					</Layout.Section>
+				)}
+
+				<Layout.Section>
+					<Card>
+						<BlockStack gap="400">
+							<Text variant="headingMd" as="h2">
+								{copy.quickActions}
+							</Text>
+
+							<BlockStack gap="300">
+								<Button
+									variant="primary"
+									fullWidth
+									onClick={() => onSelectSection("billing")}
+								>
+									{currentPlan ? copy.managePlan : copy.choosePlan}
+								</Button>
+
+								<Button fullWidth onClick={() => onSelectSection("widget")}>
+									{copy.configureWidget}
+								</Button>
+
+								<Button fullWidth onClick={() => onSelectSection("size-charts")}>
+									{copy.configureSizeCharts}
+								</Button>
+
+								<Button fullWidth onClick={() => onSelectSection("analytics")}>
+									{copy.viewAnalytics}
+								</Button>
+							</BlockStack>
+						</BlockStack>
+					</Card>
+				</Layout.Section>
+
+				<Layout.Section>
+					<Card>
+						<BlockStack gap="300">
+							<Text variant="headingMd" as="h2">
+								{copy.bestPracticesTitle}
+							</Text>
+							<Text as="p" variant="bodyMd" tone="subdued">
+								{copy.bestPracticesSubtitle}
+							</Text>
+							<BlockStack gap="200">
+								{copy.bestPractices.map((line) => (
+									<Text as="p" variant="bodyMd" key={line}>
+										{line}
+									</Text>
+								))}
+							</BlockStack>
+						</BlockStack>
+					</Card>
+				</Layout.Section>
+
+				<Layout.Section>
+					<Card>
+						<BlockStack gap="300">
+							<Text variant="headingMd" as="h2">
+								{copy.aboutOmafit}
+							</Text>
+							<Text as="p" variant="bodyMd" tone="subdued">
+								{copy.aboutDescription}
+							</Text>
+							<InlineStack gap="200">
+								<Button url="https://omafit.co" external>
+									{copy.learnMore}
+								</Button>
+								<Button url="mailto:contato@omafit.co" external>
+									{copy.support}
+								</Button>
+							</InlineStack>
+						</BlockStack>
+					</Card>
+				</Layout.Section>
+			</Layout>
+		</Page>
 	);
 }
 
 function BillingSection({
 	context,
+	copy,
+	onSelectSection,
 	onActivatePlan,
 	onOpenPortal,
 	busyAction,
-	withStoreQuery,
-	onSyncStore,
-	syncBusy,
-	syncReport,
 }: {
 	context: OmafitAdminContext;
+	copy: PolarisDashboardCopy;
+	onSelectSection: (section: SectionId) => void;
 	onActivatePlan: (planId: string) => Promise<void>;
 	onOpenPortal: () => Promise<void>;
 	busyAction: string | null;
-	withStoreQuery: (path: string) => string;
-	onSyncStore: () => Promise<void>;
-	syncBusy: boolean;
-	syncReport: WebhookSyncReport | null;
 }) {
 	const { t } = useI18n();
-	const [billingDebug, setBillingDebug] = useState<BillingDebugSnapshot | null>(null);
-	const [billingDebugLoading, setBillingDebugLoading] = useState(false);
-	const [billingDebugError, setBillingDebugError] = useState<string | null>(null);
+	const isActive = String(context.billing.status || "").toLowerCase() === "active";
+	const statusBadge = getBillingBadgeProps(context.billing.status, copy);
+	const usage = context.billing.usage;
+	const percentage = Math.max(0, Math.min(100, Math.round(Number(usage.percentage) || 0)));
 	const stripe = context.billing.stripe;
 	const stripeStatusLabel = (() => {
-		if (!stripe?.configured) return t("billing.stripeNotConfigured");
+		if (!stripe?.configured) return null;
 		const status = String(stripe.paymentStatus || "").toLowerCase();
 		if (status === "active" || status === "trialing") return t("billing.stripeActive");
 		if (status === "past_due") return t("billing.stripePastDue");
 		if (status === "canceled") return t("billing.stripeCanceled");
-		return stripe.hasPaymentMethod ? t("billing.stripeActive") : "—";
+		return stripe.hasPaymentMethod ? t("billing.stripeActive") : null;
 	})();
 
-	const runBillingDiagnostic = useCallback(async () => {
-		setBillingDebugLoading(true);
-		setBillingDebugError(null);
-		try {
-			const snapshot = await fetchJson<BillingDebugSnapshot>(
-				withStoreQuery("/api/billing/debug"),
-			);
-			setBillingDebug(snapshot);
-		} catch (requestError) {
-			setBillingDebug(null);
-			setBillingDebugError(
-				requestError instanceof Error ? requestError.message : t("feedback.error"),
-			);
-		} finally {
-			setBillingDebugLoading(false);
-		}
-	}, [t, withStoreQuery]);
-
 	return (
-		<div style={{ display: "grid", gap: 16 }}>
-			<div style={{ ...cardStyle, display: "grid", gap: 6 }}>
-				<strong style={{ fontSize: 18 }}>{t("billing.title")}</strong>
-				<span style={subtleTextStyle}>{t("billing.subtitle")}</span>
-				<div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-					<button
-						type="button"
-						className="omafit-admin-btn"
-						onClick={() => void runBillingDiagnostic()}
-						disabled={billingDebugLoading}
-					>
-						{billingDebugLoading ? t("common.loading") : t("billing.diagnose")}
-					</button>
-					{stripe?.configured && stripe?.hasPaymentMethod ? (
-						<button
-							type="button"
-							className="omafit-admin-btn"
-							onClick={() => void onOpenPortal()}
-							disabled={busyAction === "billing-portal"}
-						>
-							{busyAction === "billing-portal" ? t("common.loading") : t("billing.managePayment")}
-						</button>
-					) : null}
-					<button
-						type="button"
-						className="omafit-admin-btn omafit-admin-btn--primary"
-						onClick={() => void onSyncStore()}
-						disabled={syncBusy}
-					>
-						{syncBusy ? t("common.loading") : t("dashboard.syncStore")}
-					</button>
-				</div>
-			</div>
-
-			{syncReport ? (
-				<div style={{ ...cardStyle, display: "grid", gap: 10 }}>
-					<WebhookSyncReportView report={syncReport} t={t} />
-				</div>
-			) : null}
-
-			{billingDebugError ? (
-				<div className="omafit-admin-alert omafit-admin-alert--warning">{billingDebugError}</div>
-			) : null}
-
-			{billingDebug ? (
-				<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
-					<strong>{t("billing.diagnoseTitle")}</strong>
-					<div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-						{billingDebug.checks?.selfBillingActive ? (
-							<BillingStatusPill
-								ok={billingDebug.checks?.selfBillingReady === true}
-								label={t("billing.selfBillingReady")}
-							/>
-						) : (
-							<BillingStatusPill
-								ok={billingDebug.checks?.nativeBillingReady === true}
-								label={t("billing.nativeBillingReady")}
-							/>
-						)}
-						<BillingStatusPill
-							ok={billingDebug.checks?.chargesReady === true}
-							label={t("billing.chargesReady")}
-						/>
-						<BillingStatusPill
-							ok={billingDebug.checks?.webhooksReady === true}
-							label={t("billing.webhooksReady")}
-						/>
-					</div>
-					{Number(billingDebug.recordPendingOverageAmount || 0) > 0 ? (
-						<div style={subtleTextStyle}>
-							{t("billing.pendingOverage")}:{" "}
-							{formatMoney(
-								Number(billingDebug.recordPendingOverageAmount || 0),
-								context.billing.usage.currency,
-							)}
-						</div>
-					) : null}
-					{billingDebug.effectiveConceptCode ? (
-						<div style={subtleTextStyle}>
-							{t("billing.conceptCode")}: {billingDebug.effectiveConceptCode}
-						</div>
-					) : null}
-					{billingDebug.effectiveServiceId ? (
-						<div style={subtleTextStyle}>
-							{t("billing.effectiveServiceId")}: {billingDebug.effectiveServiceId}
-						</div>
-					) : null}
-					{billingDebug.webhookState?.events?.length ? (
-						<div style={subtleTextStyle}>
-							{t("billing.registeredWebhooks")}:{" "}
-							{billingDebug.webhookState.events.map((item) => item.event).join(", ")}
-						</div>
-					) : null}
-					{billingDebug.checks?.issues?.length ? (
-						<div style={{ display: "grid", gap: 6 }}>
-							<strong>{t("billing.issues")}</strong>
-							<ul style={{ margin: 0, paddingLeft: 18 }}>
-								{billingDebug.checks.issues.map((issue) => (
-									<li key={issue} style={subtleTextStyle}>
-										{issue}
-									</li>
-								))}
-							</ul>
-						</div>
-					) : (
-						<div style={subtleTextStyle}>{t("billing.noIssues")}</div>
-					)}
-					{billingDebug.checks?.recommendations?.length ? (
-						<div style={{ display: "grid", gap: 6 }}>
-							<strong>{t("billing.recommendations")}</strong>
-							<ul style={{ margin: 0, paddingLeft: 18 }}>
-								{billingDebug.checks.recommendations.map((item) => (
-									<li key={item} style={subtleTextStyle}>
-										{item}
-									</li>
-								))}
-							</ul>
-						</div>
-					) : null}
-				</div>
-			) : null}
-
-			<div
-				style={{
-					display: "grid",
-					gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-					gap: 16,
-				}}
-			>
-				<StatCard
-					label={t("billing.currentPlan")}
-					value={getPlanDisplayName(context.billing.plans, context.billing.plan)}
-				/>
-				<StatCard label={t("billing.status")} value={context.billing.status} />
-				{stripe?.configured ? (
-					<StatCard label={t("billing.stripePaymentStatus")} value={stripeStatusLabel} />
-				) : null}
-				<StatCard
-					label={t("billing.remaining")}
-					value={
-						context.billing.usage.unlimited
-							? t("billing.unlimited")
-							: String(context.billing.usage.remaining ?? 0)
-					}
-				/>
-				<StatCard label={t("billing.extra")} value={String(context.billing.usage.extraImages)} />
-				{context.billing.usage.pendingOverageAmount != null &&
-				context.billing.usage.pendingOverageAmount > 0 ? (
-					<StatCard
-						label={t("billing.pendingOverage")}
-						value={formatMoney(
-							context.billing.usage.pendingOverageAmount,
-							context.billing.usage.currency,
-						)}
-					/>
-				) : null}
-			</div>
-
-			{context.billing.mode === "self" ||
-			context.billing.mode === "stripe" ||
-			context.billing.usage.billingMode === "self" ||
-			context.billing.usage.billingMode === "stripe" ? (
-				<div className="omafit-admin-alert omafit-admin-alert--info">
-					{t("billing.selfBillingNote")}
-				</div>
-			) : null}
-
-			<div
-				style={{
-					display: "grid",
-					gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-					gap: 16,
-				}}
-			>
-				{context.billing.plans.map((plan) => (
-					<div key={plan.id} style={{ ...cardStyle, display: "grid", gap: 12 }}>
-						<div>
-							<strong>{plan.name}</strong>
-							<div style={subtleTextStyle}>{plan.description}</div>
-						</div>
-						<div style={subtleTextStyle}>
-							{t("billing.monthlyPrice")}:{" "}
-							{plan.monthlyPriceUsd && plan.monthlyPriceUsd > 0
-								? `$${plan.monthlyPriceUsd}/30 ${t("billing.days")}`
-								: plan.monthlyPrice > 0
-									? formatMoney(plan.monthlyPrice, plan.currency)
-									: t("billing.free")}
-						</div>
-						{plan.trialDays ? (
-							<div style={subtleTextStyle}>
-								{t("billing.trialDays", { days: plan.trialDays })}
-							</div>
-						) : null}
-						{plan.annualPriceUsd ? (
-							<div style={subtleTextStyle}>
-								{t("billing.annualPrice")}: ${plan.annualPriceUsd.toLocaleString("en-US")}
-								{plan.annualDiscountUsd
-									? ` (${t("billing.annualDiscount", { amount: `$${plan.annualDiscountUsd.toLocaleString("en-US")}` })})`
-									: ""}
-							</div>
-						) : null}
-						<div style={subtleTextStyle}>
-							{t("billing.planIncludes")}:{" "}
-							{plan.unlimitedTryOn ? t("billing.unlimited") : plan.imagesIncluded}
-						</div>
-						<div style={subtleTextStyle}>
-							{t("billing.pricePerExtra")}:{" "}
-							{plan.unlimitedTryOn
-								? t("billing.planEnterpriseExtra")
-								: formatMoney(plan.pricePerExtraImage, plan.currency)}
-						</div>
-						{plan.featureKeys?.length ? (
-							<ul style={{ ...subtleTextStyle, margin: 0, paddingLeft: 18 }}>
-								{plan.featureKeys.map((key) => (
-									<li key={key}>{t(key)}</li>
-								))}
-							</ul>
-						) : null}
-						<button
-							type="button"
-							className={
-								plan.id === context.billing.plan
-									? "omafit-admin-btn"
-									: "omafit-admin-btn omafit-admin-btn--primary"
-							}
-							onClick={() => onActivatePlan(plan.id)}
-							disabled={busyAction === `plan:${plan.id}`}
-						>
-							{busyAction === `plan:${plan.id}`
-								? t("common.loading")
-								: plan.id === context.billing.plan
-									? t("billing.currentPlanBadge")
-									: context.billing.status === "active"
-										? t("billing.switchPlan")
-										: t("billing.subscribePlan")}
-						</button>
-					</div>
-				))}
-			</div>
-		</div>
-	);
-}
-
-function BillingStatusPill({ ok, label }: { ok: boolean; label: string }) {
-	return (
-		<span
-			className={
-				ok ? "omafit-admin-pill omafit-admin-pill--success" : "omafit-admin-pill omafit-admin-pill--neutral"
+		<Page
+			title={t("billing.title")}
+			subtitle={t("billing.subtitle")}
+			backAction={{
+				content: copy.billingBack,
+				onAction: () => onSelectSection("dashboard"),
+			}}
+			secondaryActions={
+				stripe?.configured && stripe?.hasPaymentMethod
+					? [
+							{
+								content:
+									busyAction === "billing-portal"
+										? t("common.loading")
+										: t("billing.managePayment"),
+								onAction: () => void onOpenPortal(),
+								disabled: busyAction === "billing-portal",
+							},
+						]
+					: undefined
 			}
 		>
-			{label}: {ok ? "OK" : "—"}
-		</span>
-	);
-}
+			<Layout>
+				{!isActive ? (
+					<Layout.Section>
+						<Banner tone="warning">
+							<p>{copy.noPlanMessage}</p>
+						</Banner>
+					</Layout.Section>
+				) : null}
 
-function StatCard({ label, value }: { label: string; value: string }) {
-	return (
-		<div className="omafit-admin-card" style={{ display: "grid", gap: 8 }}>
-			<span className="omafit-admin-stat__label">{label}</span>
-			<strong className="omafit-admin-stat__value">{value}</strong>
-		</div>
-	);
-}
+				{isActive ? (
+					<Layout.Section>
+						<Card>
+							<BlockStack gap="400">
+								<InlineStack align="space-between" blockAlign="center" wrap>
+									<Text as="h2" variant="headingMd">
+										{copy.billingUsageTitle}
+									</Text>
+									<InlineStack gap="200">
+										<Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
+										{stripeStatusLabel ? <Badge tone="info">{stripeStatusLabel}</Badge> : null}
+									</InlineStack>
+								</InlineStack>
 
-function UsageProgressBar({ percentage }: { percentage: number }) {
-	return (
-		<div
-			className="omafit-admin-progress"
-			role="progressbar"
-			aria-valuenow={percentage}
-			aria-valuemin={0}
-			aria-valuemax={100}
-		>
-			<div
-				className="omafit-admin-progress__bar"
-				style={{ width: `${Math.max(0, Math.min(100, percentage))}%` }}
-			/>
-		</div>
-	);
-}
+								<BlockStack gap="200">
+									<InlineStack align="space-between" blockAlign="center">
+										<Text as="span" variant="bodyMd" tone="subdued">
+											{t("billing.currentPlan")}
+										</Text>
+										<Text as="span" variant="bodyMd" fontWeight="semibold">
+											{getPlanDisplayName(context.billing.plans, context.billing.plan)}
+										</Text>
+									</InlineStack>
 
-function ActionButton({
-	children,
-	onClick,
-}: {
-	children: ReactNode;
-	onClick: () => void;
-}) {
-	return (
-		<button type="button" className="omafit-admin-btn" onClick={onClick}>
-			{children}
-		</button>
-	);
-}
+									<InlineStack align="space-between" blockAlign="center">
+										<Text as="span" variant="bodyMd" tone="subdued">
+											{copy.imagesGenerated}
+										</Text>
+										<Text as="span" variant="bodyMd" fontWeight="semibold">
+											{usage.unlimited || usage.imagesIncluded <= 0
+												? String(usage.imagesUsed)
+												: `${usage.imagesUsed} / ${usage.imagesIncluded}`}
+										</Text>
+									</InlineStack>
 
-function StatusPill({
-	label,
-	tone,
-}: {
-	label: string;
-	tone: "success" | "warning" | "neutral";
-}) {
-	const className =
-		tone === "success"
-			? "omafit-admin-pill omafit-admin-pill--success"
-			: tone === "warning"
-				? "omafit-admin-pill omafit-admin-pill--warning"
-				: "omafit-admin-pill omafit-admin-pill--neutral";
-	return <span className={className}>{label}</span>;
+									{!usage.unlimited && usage.imagesIncluded > 0 ? (
+										<ProgressBar
+											progress={percentage}
+											tone={percentage > 70 ? "highlight" : "success"}
+										/>
+									) : null}
+
+									{!usage.unlimited && usage.imagesIncluded > 0 ? (
+										<InlineStack align="space-between" blockAlign="center">
+											<Text as="span" variant="bodySm" tone="subdued">
+												{t("billing.remaining")}
+											</Text>
+											<Text as="span" variant="bodySm" fontWeight="semibold">
+												{Math.max(0, usage.imagesIncluded - usage.imagesUsed)}
+											</Text>
+										</InlineStack>
+									) : null}
+								</BlockStack>
+							</BlockStack>
+						</Card>
+					</Layout.Section>
+				) : null}
+
+				<Layout.Section>
+					<BlockStack gap="400">
+						<BlockStack gap="100">
+							<Text as="h2" variant="headingMd">
+								{copy.billingAvailablePlans}
+							</Text>
+							<Text as="p" variant="bodySm" tone="subdued">
+								{copy.billingAvailablePlansSub}
+							</Text>
+						</BlockStack>
+
+						<InlineGrid columns={{ xs: 1, sm: 2, md: 3 }} gap="400">
+							{context.billing.plans.map((plan) => {
+								const isCurrent = plan.id === context.billing.plan && isActive;
+								const isBusy = busyAction === `plan:${plan.id}`;
+								const priceLabel = (plan as typeof plan & { customPricing?: boolean }).customPricing
+									? t("billing.planCustomPricing")
+									: plan.monthlyPrice > 0
+										? formatMoney(plan.monthlyPrice, plan.currency)
+										: t("billing.free");
+
+								return (
+									<Card key={plan.id}>
+										<BlockStack gap="400">
+											<InlineStack align="space-between" blockAlign="center" wrap>
+												<Text as="h3" variant="headingMd">
+													{plan.name}
+												</Text>
+												{isCurrent ? (
+													<Badge tone="success">{t("billing.currentPlanBadge")}</Badge>
+												) : null}
+											</InlineStack>
+
+											<Text as="p" variant="headingXl">
+												{priceLabel}
+											</Text>
+
+											<BlockStack gap="100">
+												{plan.trialDays ? (
+													<Text as="p" variant="bodySm" tone="subdued">
+														{t("billing.trialDays", { days: plan.trialDays })}
+													</Text>
+												) : null}
+												{plan.annualPriceUsd ? (
+													<Text as="p" variant="bodySm" tone="subdued">
+														{t("billing.annualPrice")}: $${plan.annualPriceUsd.toLocaleString("en-US")}
+														{plan.annualDiscountUsd
+															? ` (${t("billing.annualDiscount", {
+																	amount: `$${plan.annualDiscountUsd.toLocaleString("en-US")}`,
+																})})`
+															: ""}
+													</Text>
+												) : null}
+												<Text as="p" variant="bodySm" tone="subdued">
+													{t("billing.planIncludes")}:{" "}
+													{plan.unlimitedTryOn ? t("billing.unlimited") : plan.imagesIncluded}
+												</Text>
+												<Text as="p" variant="bodySm" tone="subdued">
+													{t("billing.pricePerExtra")}:{" "}
+													{plan.unlimitedTryOn
+														? t("billing.planEnterpriseExtra")
+														: formatMoney(plan.pricePerExtraImage, plan.currency)}
+												</Text>
+											</BlockStack>
+
+											{plan.featureKeys?.length ? (
+												<>
+													<Divider />
+													<BlockStack gap="100">
+														{plan.featureKeys.map((key) => (
+															<Text as="p" variant="bodySm" key={key}>
+																• {t(key)}
+															</Text>
+														))}
+													</BlockStack>
+												</>
+											) : null}
+
+											<Button
+												variant={isCurrent ? "secondary" : "primary"}
+												fullWidth
+												loading={isBusy}
+												disabled={isBusy}
+												onClick={() => void onActivatePlan(plan.id)}
+											>
+												{isCurrent
+													? t("billing.currentPlanBadge")
+													: isActive
+														? t("billing.switchPlan")
+														: t("billing.subscribePlan")}
+											</Button>
+										</BlockStack>
+									</Card>
+								);
+							})}
+						</InlineGrid>
+					</BlockStack>
+				</Layout.Section>
+			</Layout>
+		</Page>
+	);
 }
 
 export function OmafitAdminApp(props: AdminAppProps) {
+	const normalized = String(props.store.language || "pt").toLowerCase();
+	const polarisLocale = normalized.startsWith("pt")
+		? ptBRTranslations
+		: normalized.startsWith("es")
+			? esTranslations
+			: enTranslations;
 	return (
 		<AdminErrorBoundary>
-			<I18nProvider locale={props.store.language}>
-				<AppContent {...props} />
-			</I18nProvider>
+			<PolarisAppProvider i18n={polarisLocale}>
+				<I18nProvider locale={props.store.language}>
+					<AppContent {...props} />
+				</I18nProvider>
+			</PolarisAppProvider>
 		</AdminErrorBoundary>
 	);
 }
