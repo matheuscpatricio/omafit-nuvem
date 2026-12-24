@@ -53,12 +53,16 @@ import {
 	resolveTryonStoreContext,
 	normalizeLoadedShopRecord,
 } from "./lib/nuvemshop-store-records.js";
-import { forwardWhatsappAdminRequest } from "./lib/whatsapp-proxy.js";
+import { forwardWhatsappAdminRequest, verifyWhatsappProxyRequest } from "./lib/whatsapp-proxy.js";
+import { selectWhatsappCampaignCatalogProducts } from "./lib/whatsapp-catalog-products.js";
 import {
 	getReengagementAdminState,
 	getReengagementSettings,
 	saveReengagementSettings,
+	sendManualReengagement,
 	sendWhatsappReengagement,
+	recordReengagementUnsubscribe,
+	verifyUnsubscribeToken,
 	runAutoWhatsappReengagement,
 } from "./lib/reengagement.js";
 import {
@@ -4217,6 +4221,76 @@ async function handleApi(req, res, reqUrl) {
 		return true;
 	}
 
+	if (pathname === "/api/whatsapp/catalog-products" && method === "POST") {
+		const rawBuf = await readRequestBody(req);
+		const bodyText = rawBuf.length ? rawBuf.toString("utf8") : "";
+		let payload = {};
+		try {
+			payload = bodyText ? JSON.parse(bodyText) : {};
+		} catch {
+			sendJson(res, 400, { error: "Invalid JSON" });
+			return true;
+		}
+
+		// Allow either HMAC server-to-server call from whatsapp-admin edge function or authenticated admin session
+		const hasProxySig = Boolean(req.headers["x-omafit-proxy-signature"]);
+		let targetStoreId = "";
+		let targetStoreKey = "";
+		if (hasProxySig) {
+			const auth = verifyWhatsappProxyRequest({
+				method: "POST",
+				pathname: "/api/whatsapp/catalog-products",
+				bodyText,
+				headers: req.headers,
+			});
+			if (!auth.ok) {
+				sendJson(res, auth.status, { error: auth.error });
+				return true;
+			}
+			if (auth.store.store_platform !== "nuvemshop") {
+				sendJson(res, 400, { error: "Nuvemshop only" });
+				return true;
+			}
+			targetStoreKey = auth.store.store_key;
+			targetStoreId = String(targetStoreKey).replace(/^nuvemshop\//i, "").trim();
+		} else {
+			if (!session || !storeContext.storeId) {
+				sendJson(res, 401, { error: "unauthorized" });
+				return true;
+			}
+			targetStoreId = String(storeContext.storeId);
+			targetStoreKey = getCanonicalShopKey(storeContext.storeId);
+		}
+
+		const handles = (Array.isArray(payload.collection_handles) ? payload.collection_handles : [])
+			.map((h) => String(h || "").trim())
+			.filter(Boolean);
+		if (hasProxySig && !handles.length) {
+			sendJson(res, 400, { error: "collection_handles is required" });
+			return true;
+		}
+
+		const storeSession =
+			(!hasProxySig && session) || (await resolveSession(targetStoreId, storeContext.storeUrl));
+		if (!storeSession) {
+			sendJson(res, 503, { error: "no_nuvemshop_session" });
+			return true;
+		}
+
+		try {
+			const allProducts = await listStoreProducts(storeSession, nuvemshopApi);
+			const products = selectWhatsappCampaignCatalogProducts(allProducts, handles, {
+				storeUrl: storeSession.storeUrl || storeContext.storeUrl || "",
+				limit: payload.limit,
+				query: payload.q || payload.query || "",
+			});
+			sendJson(res, 200, { products, shop: targetStoreKey });
+		} catch (error) {
+			sendJson(res, 500, { error: error?.message || "catalog_fetch_failed" });
+		}
+		return true;
+	}
+
 	if (pathname.startsWith("/api/whatsapp/")) {
 		if (!session || !storeContext.storeId) {
 			sendJson(res, 401, { error: "unauthorized" });
@@ -4322,15 +4396,17 @@ async function handleApi(req, res, reqUrl) {
 			}
 			if (method === "POST" && pathname === "/api/reengagement/send") {
 				const payload = (await readJsonBody(req)) || {};
-				const result = await sendWhatsappReengagement({
+				const result = await sendManualReengagement({
 					storeKey,
 					abandonedTryonId: String(payload.abandonedTryonId || ""),
+					channel: String(payload.channel || "whatsapp"),
 					deliveryMode: String(payload.deliveryMode || "manual"),
+					subject: String(payload.subject || ""),
 					message: String(payload.message || ""),
 					couponCode: String(payload.couponCode || ""),
 					confirmResend: Boolean(payload.confirmResend),
 					sentBy: storeKey,
-					appUrl: String(process.env.APP_URL || "").replace(/\/$/, ""),
+					appUrl: String(process.env.APP_URL || `${req.headers["x-forwarded-proto"] || "https"}://${req.headers.host || ""}`).replace(/\/$/, ""),
 				});
 				sendJson(res, result.ok ? 200 : 400, result);
 				return true;
@@ -5375,6 +5451,79 @@ const server = createServer(async (req, res) => {
 	}
 
 	try {
+		if (reqUrl.pathname === "/reengagement/unsubscribe" && (req.method === "GET" || req.method === "POST")) {
+			const token = reqUrl.searchParams.get("token") || "";
+			const payload = verifyUnsubscribeToken(token);
+			const source = req.method === "POST" ? "one_click_post" : "one_click_get";
+			let out;
+			if (!payload) {
+				out = {
+					ok: false,
+					title: "Link inválido",
+					message: "Não foi possível validar este link de descadastro.",
+					globalUrl: "",
+				};
+			} else {
+				const scopeOverride = reqUrl.searchParams.get("scope");
+				const scope = scopeOverride === "global" ? "global" : payload.scope || "shop";
+				const result = await recordReengagementUnsubscribe({
+					shopperId: payload.shopperId || null,
+					emailHash: payload.emailHash || null,
+					phoneHash: payload.phoneHash || null,
+					channel: scope === "global" ? "all" : payload.channel || "all",
+					scope,
+					shopDomain: scope === "global" ? null : payload.shopDomain || null,
+					source,
+				});
+				if (!result.ok) {
+					out = {
+						ok: false,
+						title: "Erro ao descadastrar",
+						message: "Não conseguimos registrar o seu descadastro agora. Tente novamente em instantes.",
+						globalUrl: "",
+					};
+				} else {
+					const globalUrl =
+						scope === "shop"
+							? `${reqUrl.pathname}?token=${encodeURIComponent(token)}&scope=global`
+							: "";
+					out = {
+						ok: true,
+						title: "Descadastro confirmado",
+						message:
+							scope === "global"
+								? "Você não receberá mais mensagens de reengajamento de nenhuma loja via Omafit."
+								: `Você não receberá mais mensagens de reengajamento de ${payload.shopDomain || "esta loja"}.`,
+						globalUrl,
+					};
+				}
+			}
+
+			if (req.method === "POST") {
+				res.writeHead(out.ok ? 200 : 400, {
+					"Content-Type": "application/json; charset=utf-8",
+					"Cache-Control": "no-store",
+				});
+				res.end(JSON.stringify({ ok: out.ok }));
+				return;
+			}
+
+			const esc = (s) =>
+				String(s || "")
+					.replace(/&/g, "&amp;")
+					.replace(/</g, "&lt;")
+					.replace(/>/g, "&gt;")
+					.replace(/"/g, "&quot;");
+			const globalCta = out.globalUrl
+				? `<p style="margin-top:16px"><a href="${esc(out.globalUrl)}" style="color:#111827;text-decoration:underline">Cancelar recebimento de todas as lojas Omafit</a></p>`
+				: "";
+			res.writeHead(out.ok ? 200 : 400, {
+				"Content-Type": "text/html; charset=utf-8",
+				"Cache-Control": "no-store",
+			});
+			res.end(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${esc(out.title)}</title></head><body style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background:#f9fafb;color:#111827;padding:40px 16px;margin:0"><main style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:28px"><h1 style="font-size:20px;margin:0 0 12px">${esc(out.title)}</h1><p style="font-size:15px;line-height:1.5;margin:0;color:#374151">${esc(out.message)}</p>${globalCta}</main></body></html>`);
+			return;
+		}
 		if (await handleAuth(req, res, reqUrl)) return;
 		if (await handleApi(req, res, reqUrl)) return;
 		serveStaticFile(reqUrl, res);
