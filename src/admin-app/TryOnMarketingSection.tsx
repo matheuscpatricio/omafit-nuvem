@@ -50,6 +50,9 @@ type ReengagementResponse = {
 	settings?: {
 		whatsappAutoEnabled?: boolean;
 		whatsapp_auto_enabled?: boolean;
+		abandonmentWindowMinutes?: number;
+		abandonment_window_minutes?: number;
+		abandonmentWindowHours?: number;
 	};
 	whatsappItems?: RecoveryItem[];
 };
@@ -127,6 +130,7 @@ export function TryOnMarketingSection({
 	const [syncingTemplate, setSyncingTemplate] = useState(false);
 	const [recoveryItems, setRecoveryItems] = useState<RecoveryItem[]>([]);
 	const [whatsappAutoEnabled, setWhatsappAutoEnabled] = useState(false);
+	const [abandonmentWindowMinutes, setAbandonmentWindowMinutes] = useState<number>(60);
 	const [savingAutoToggle, setSavingAutoToggle] = useState(false);
 	const [sendingRecoveryId, setSendingRecoveryId] = useState<string | null>(null);
 	const [metrics, setMetrics] = useState<Record<string, number> | null>(null);
@@ -163,6 +167,12 @@ export function TryOnMarketingSection({
 				setWhatsappAutoEnabled(
 					Boolean(reengRes.settings?.whatsappAutoEnabled ?? reengRes.settings?.whatsapp_auto_enabled),
 				);
+				const mins = Number(
+					reengRes.settings?.abandonmentWindowMinutes ??
+						reengRes.settings?.abandonment_window_minutes ??
+						(reengRes.settings?.abandonmentWindowHours ? Number(reengRes.settings.abandonmentWindowHours) * 60 : 60),
+				);
+				if (Number.isFinite(mins) && mins > 0) setAbandonmentWindowMinutes(mins);
 			}
 		} catch (error) {
 			onError(error instanceof Error ? error.message : t("tryOnMarketing.loadError"));
@@ -266,18 +276,25 @@ export function TryOnMarketingSection({
 		}
 	};
 
-	const toggleWhatsappAuto = async (next: boolean) => {
-		setWhatsappAutoEnabled(next);
+	const saveRecoverySettings = async (nextAuto: boolean, nextWindowMinutes: number) => {
+		const prevAuto = whatsappAutoEnabled;
+		const prevWindow = abandonmentWindowMinutes;
+		setWhatsappAutoEnabled(nextAuto);
+		setAbandonmentWindowMinutes(nextWindowMinutes);
 		setSavingAutoToggle(true);
 		try {
 			await fetchJson(withStoreQuery("/api/reengagement/settings"), {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ whatsappAutoEnabled: next }),
+				body: JSON.stringify({
+					whatsappAutoEnabled: nextAuto,
+					abandonmentWindowMinutes: nextWindowMinutes,
+				}),
 			});
 			onNotice(t("tryOnMarketing.recoverySettingsSaved"));
 		} catch (error) {
-			setWhatsappAutoEnabled(!next);
+			setWhatsappAutoEnabled(prevAuto);
+			setAbandonmentWindowMinutes(prevWindow);
 			onError(error instanceof Error ? error.message : t("feedback.error"));
 		} finally {
 			setSavingAutoToggle(false);
@@ -568,7 +585,7 @@ export function TryOnMarketingSection({
 						type="checkbox"
 						checked={whatsappAutoEnabled}
 						disabled={!metaApiReady || savingAutoToggle}
-						onChange={(e) => void toggleWhatsappAuto(e.target.checked)}
+						onChange={(e) => void saveRecoverySettings(e.target.checked, abandonmentWindowMinutes)}
 						style={{ marginTop: 3 }}
 					/>
 					<span>
@@ -577,6 +594,23 @@ export function TryOnMarketingSection({
 							{metaApiReady ? t("tryOnMarketing.recoveryAutoHelp") : t("tryOnMarketing.recoveryAutoRequiresMeta")}
 						</span>
 					</span>
+				</label>
+				<label style={{ display: "grid", gap: 4, maxWidth: 220 }}>
+					<span style={{ fontSize: 12, fontWeight: 600 }}>{t("tryOnMarketing.windowLabel")}</span>
+					<select
+						className="omafit-admin-select"
+						value={String(abandonmentWindowMinutes)}
+						disabled={savingAutoToggle}
+						onChange={(e) => void saveRecoverySettings(whatsappAutoEnabled, Number(e.target.value) || 60)}
+					>
+						<option value="5">{t("tryOnMarketing.window5m")}</option>
+						<option value="15">{t("tryOnMarketing.window15m")}</option>
+						<option value="30">{t("tryOnMarketing.window30m")}</option>
+						<option value="60">{t("tryOnMarketing.window1h")}</option>
+						<option value="120">{t("tryOnMarketing.window2h")}</option>
+						<option value="360">{t("tryOnMarketing.window6h")}</option>
+						<option value="1440">{t("tryOnMarketing.window24h")}</option>
+					</select>
 				</label>
 				{recoveryItems.length > 0 ? (
 					<div style={{ display: "grid", gap: 8 }}>
