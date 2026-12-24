@@ -1,15 +1,22 @@
 import { useEffect, useRef } from "react";
+import {
+	Badge,
+	BlockStack,
+	Box,
+	Button,
+	Card,
+	Checkbox,
+	Divider,
+	InlineStack,
+	Layout,
+	Page,
+	RadioButton,
+	RangeSlider,
+	Text,
+	TextField,
+} from "@shopify/polaris";
 import { hasGrowthPlusPlan } from "../../lib/billing-growth-plus.js";
 import type { OmafitCollection, OmafitWidgetConfig } from "../shared/models";
-import {
-	buttonBaseStyle,
-	cardStyle,
-	inputStyle,
-	labelStyle,
-	planBadgeStyle,
-	primaryButtonStyle,
-	subtleTextStyle,
-} from "./adminUi";
 import { useI18n } from "./i18n";
 
 type WidgetSectionProps = {
@@ -25,29 +32,6 @@ type WidgetSectionProps = {
 	heroUploading: boolean;
 };
 
-function checkboxRow(
-	checked: boolean,
-	label: string,
-	onChange: (checked: boolean) => void,
-	disabled = false,
-) {
-	return (
-		<label
-			style={{
-				display: "flex",
-				alignItems: "center",
-				gap: 10,
-				fontSize: 14,
-				color: disabled ? "#9ca3af" : "#374151",
-				cursor: disabled ? "not-allowed" : "pointer",
-			}}
-		>
-			<input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-			<span>{label}</span>
-		</label>
-	);
-}
-
 export function WidgetSection({
 	config,
 	collections,
@@ -62,12 +46,14 @@ export function WidgetSection({
 }: WidgetSectionProps) {
 	const { t } = useI18n();
 	const heroFileRef = useRef<HTMLInputElement>(null);
+	const logoFileRef = useRef<HTMLInputElement>(null);
 	const hasHeroLayoutAccess = hasGrowthPlusPlan(currentPlan);
 	const hasStylistConsultantAccess = hasGrowthPlusPlan(currentPlan);
 	const previewRadius = Number.isFinite(Number(config.cta_button_border_radius))
 		? Math.max(0, Math.min(40, Number(config.cta_button_border_radius)))
 		: 40;
 	const previewText = config.link_text || t("widget.defaultLinkText");
+
 	useEffect(() => {
 		if (typeof document === "undefined" || config.font_mode !== "omafit") return;
 		const linkId = "omafit-admin-preview-font-plus-jakarta-sans";
@@ -84,362 +70,462 @@ export function WidgetSection({
 	const isButton = config.cta_type === "button";
 
 	return (
-		<div style={{ display: "grid", gap: 16 }}>
-			<div style={{ ...cardStyle, display: "grid", gap: 6 }}>
-				<strong style={{ fontSize: 18 }}>{t("widget.title")}</strong>
-				<span style={subtleTextStyle}>{t("widget.subtitle")}</span>
-			</div>
+		<Page
+			title={t("widget.title")}
+			subtitle={t("widget.subtitle")}
+			primaryAction={{
+				content: busy ? t("common.loading") : t("common.save"),
+				onAction: () => void onSave(),
+				loading: busy,
+			}}
+		>
+			<Layout>
+				<Layout.Section>
+					<Card>
+						<BlockStack gap="500">
+							<Text as="h2" variant="headingMd">
+								{t("widget.personalization")}
+							</Text>
 
-			<div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: 16 }}>
-				<div style={{ ...cardStyle, display: "grid", gap: 18 }}>
-					<strong>{t("widget.personalization")}</strong>
+							<TextField
+								label={t("widget.linkText")}
+								value={config.link_text}
+								onChange={(value) => onChange({ ...config, link_text: value })}
+								helpText={t("widget.linkTextHelp")}
+								autoComplete="off"
+							/>
 
-					<label style={labelStyle}>
-						<span>{t("widget.linkText")}</span>
-						<input
-							style={inputStyle}
-							value={config.link_text}
-							onChange={(event) => onChange({ ...config, link_text: event.target.value })}
-						/>
-						<span style={subtleTextStyle}>{t("widget.linkTextHelp")}</span>
-					</label>
+							<Divider />
 
-					<div style={{ display: "grid", gap: 8 }}>
-						<span style={{ ...labelStyle, gap: 0 }}>{t("widget.embedPositionLabel")}</span>
-						<span style={subtleTextStyle}>{t("widget.embedPositionHelp")}</span>
-						{checkboxRow(
-							config.embed_position !== "above_buy_buttons",
-							t("widget.embedPositionBelow"),
-							(checked) =>
-								onChange({
-									...config,
-									embed_position: checked ? "below_buy_buttons" : "above_buy_buttons",
-								}),
-						)}
-						{checkboxRow(
-							config.embed_position === "above_buy_buttons",
-							t("widget.embedPositionAbove"),
-							(checked) =>
-								onChange({
-									...config,
-									embed_position: checked ? "above_buy_buttons" : "below_buy_buttons",
-								}),
-						)}
-					</div>
-
-					<div style={{ display: "grid", gap: 8 }}>
-						<span style={{ ...labelStyle, gap: 0 }}>{t("widget.ctaTypeLabel")}</span>
-						<span style={subtleTextStyle}>{t("widget.ctaTypeHelp")}</span>
-						{checkboxRow(
-							config.cta_type !== "button",
-							t("widget.ctaTypeLink"),
-							(checked) => onChange({ ...config, cta_type: checked ? "link" : "button" }),
-						)}
-						{checkboxRow(
-							config.cta_type === "button",
-							t("widget.ctaTypeButton"),
-							(checked) => onChange({ ...config, cta_type: checked ? "button" : "link" }),
-						)}
-						{isButton ? (
-							<label style={labelStyle}>
-								<span>
-									{t("widget.ctaButtonRadiusLabel")}: {previewRadius}px
-								</span>
-								<input
-									type="range"
-									min={0}
-									max={40}
-									step={1}
-									value={previewRadius}
-									onChange={(event) =>
+							<BlockStack gap="200">
+								<Text as="span" variant="bodyMd" fontWeight="semibold">
+									{t("widget.embedPositionLabel")}
+								</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{t("widget.embedPositionHelp")}
+								</Text>
+								<Checkbox
+									label={t("widget.embedPositionBelow")}
+									checked={config.embed_position !== "above_buy_buttons"}
+									onChange={(checked) =>
 										onChange({
 											...config,
-											cta_button_border_radius: Number(event.target.value),
+											embed_position: checked ? "below_buy_buttons" : "above_buy_buttons",
 										})
 									}
 								/>
-								<span style={subtleTextStyle}>{t("widget.ctaButtonRadiusHelp")}</span>
-							</label>
-						) : null}
-					</div>
+								<Checkbox
+									label={t("widget.embedPositionAbove")}
+									checked={config.embed_position === "above_buy_buttons"}
+									onChange={(checked) =>
+										onChange({
+											...config,
+											embed_position: checked ? "above_buy_buttons" : "below_buy_buttons",
+										})
+									}
+								/>
+							</BlockStack>
 
-					<div style={{ display: "grid", gap: 10 }}>
-						<span style={{ ...labelStyle, gap: 0 }}>{t("widget.fontModeLabel")}</span>
-						<span style={subtleTextStyle}>{t("widget.fontModeHelp")}</span>
-						{[
-							{ id: "store" as const, label: t("widget.fontModeStore") },
-							{ id: "omafit" as const, label: t("widget.fontModeOmafit") },
-						].map((option) => (
-							<label key={option.id} style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 14 }}>
-								<input
-									type="radio"
+							<Divider />
+
+							<BlockStack gap="200">
+								<Text as="span" variant="bodyMd" fontWeight="semibold">
+									{t("widget.ctaTypeLabel")}
+								</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{t("widget.ctaTypeHelp")}
+								</Text>
+								<Checkbox
+									label={t("widget.ctaTypeLink")}
+									checked={config.cta_type !== "button"}
+									onChange={(checked) => onChange({ ...config, cta_type: checked ? "link" : "button" })}
+								/>
+								<Checkbox
+									label={t("widget.ctaTypeButton")}
+									checked={config.cta_type === "button"}
+									onChange={(checked) => onChange({ ...config, cta_type: checked ? "button" : "link" })}
+								/>
+								{isButton ? (
+									<RangeSlider
+										output
+										label={t("widget.ctaButtonRadiusLabel")}
+										helpText={t("widget.ctaButtonRadiusHelp")}
+										min={0}
+										max={40}
+										step={1}
+										value={previewRadius}
+										onChange={(value) =>
+											onChange({
+												...config,
+												cta_button_border_radius: Number(value),
+											})
+										}
+										suffix={`${previewRadius}px`}
+									/>
+								) : null}
+							</BlockStack>
+
+							<Divider />
+
+							<BlockStack gap="200">
+								<Text as="span" variant="bodyMd" fontWeight="semibold">
+									{t("widget.fontModeLabel")}
+								</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{t("widget.fontModeHelp")}
+								</Text>
+								<RadioButton
+									label={t("widget.fontModeStore")}
+									checked={config.font_mode !== "omafit"}
+									id="font-mode-store"
 									name="font_mode"
-									checked={
-										option.id === "omafit"
-											? config.font_mode === "omafit"
-											: config.font_mode !== "omafit"
-									}
-									onChange={() => onChange({ ...config, font_mode: option.id })}
+									onChange={() => onChange({ ...config, font_mode: "store" })}
 								/>
-								<span>{option.label}</span>
-							</label>
-						))}
-					</div>
+								<RadioButton
+									label={t("widget.fontModeOmafit")}
+									checked={config.font_mode === "omafit"}
+									id="font-mode-omafit"
+									name="font_mode"
+									onChange={() => onChange({ ...config, font_mode: "omafit" })}
+								/>
+							</BlockStack>
 
-					<div style={{ display: "grid", gap: 10 }}>
-						<span style={{ ...labelStyle, gap: 0 }}>{t("widget.tryonLayoutLabel")}</span>
-						<span style={subtleTextStyle}>{t("widget.tryonLayoutHelp")}</span>
-						{[
-							{ id: "default" as const, label: t("widget.tryonLayoutDefault") },
-							{ id: "sidebar" as const, label: t("widget.tryonLayoutSidebar") },
-						].map((option) => (
-							<label key={option.id} style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 14 }}>
-								<input
-									type="radio"
+							<Divider />
+
+							<BlockStack gap="200">
+								<Text as="span" variant="bodyMd" fontWeight="semibold">
+									{t("widget.tryonLayoutLabel")}
+								</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{t("widget.tryonLayoutHelp")}
+								</Text>
+								<RadioButton
+									label={t("widget.tryonLayoutDefault")}
+									checked={config.tryon_layout !== "sidebar" && config.tryon_layout !== "hero"}
+									id="tryon-layout-default"
 									name="tryon_layout"
-									checked={
-										option.id === "default"
-											? config.tryon_layout !== "sidebar" && config.tryon_layout !== "hero"
-											: config.tryon_layout === "sidebar"
-									}
-									onChange={() => onChange({ ...config, tryon_layout: option.id })}
+									onChange={() => onChange({ ...config, tryon_layout: "default" })}
 								/>
-								<span>{option.label}</span>
-							</label>
-						))}
-						<div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-							<label style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 14 }}>
-								<input
-									type="radio"
+								<RadioButton
+									label={t("widget.tryonLayoutSidebar")}
+									checked={config.tryon_layout === "sidebar"}
+									id="tryon-layout-sidebar"
 									name="tryon_layout"
-									checked={config.tryon_layout === "hero"}
-									disabled={!hasHeroLayoutAccess}
-									onChange={() => {
-										if (hasHeroLayoutAccess) onChange({ ...config, tryon_layout: "hero" });
-									}}
+									onChange={() => onChange({ ...config, tryon_layout: "sidebar" })}
 								/>
-								<span style={{ opacity: hasHeroLayoutAccess ? 1 : 0.55 }}>{t("widget.tryonLayoutHero")}</span>
-							</label>
-							<span style={planBadgeStyle(hasHeroLayoutAccess ? "success" : "attention")}>
-								{t("widget.tryonLayoutHeroPlanBadge")}
-							</span>
-						</div>
-						{!hasHeroLayoutAccess ? (
-							<span style={subtleTextStyle}>{t("widget.tryonLayoutHeroLocked")}</span>
-						) : null}
-						{config.tryon_layout === "hero" && hasHeroLayoutAccess ? (
-							<div style={{ display: "grid", gap: 10 }}>
-								<span style={subtleTextStyle}>{t("widget.tryonLayoutHeroImageHelp")}</span>
-								{config.tryon_layout_background_image ? (
-									<div style={{ display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
-										<img
-											src={config.tryon_layout_background_image}
-											alt={t("widget.tryonLayoutHeroImage")}
-											style={{ width: 120, height: 80, objectFit: "cover", borderRadius: 10, border: "1px solid #e5e7eb" }}
+								<InlineStack gap="200" blockAlign="center" wrap>
+									<RadioButton
+										label={t("widget.tryonLayoutHero")}
+										checked={config.tryon_layout === "hero"}
+										disabled={!hasHeroLayoutAccess}
+										id="tryon-layout-hero"
+										name="tryon_layout"
+										onChange={() => {
+											if (hasHeroLayoutAccess) onChange({ ...config, tryon_layout: "hero" });
+										}}
+									/>
+									<Badge tone={hasHeroLayoutAccess ? "success" : "attention"}>
+										{t("widget.tryonLayoutHeroPlanBadge")}
+									</Badge>
+								</InlineStack>
+								{!hasHeroLayoutAccess ? (
+									<Text as="p" variant="bodySm" tone="subdued">
+										{t("widget.tryonLayoutHeroLocked")}
+									</Text>
+								) : null}
+
+								{config.tryon_layout === "hero" && hasHeroLayoutAccess ? (
+									<BlockStack gap="200">
+										<Text as="p" variant="bodySm" tone="subdued">
+											{t("widget.tryonLayoutHeroImageHelp")}
+										</Text>
+										{config.tryon_layout_background_image ? (
+											<InlineStack gap="300" blockAlign="start" wrap>
+												<img
+													src={config.tryon_layout_background_image}
+													alt={t("widget.tryonLayoutHeroImage")}
+													style={{
+														width: 120,
+														height: 80,
+														objectFit: "cover",
+														borderRadius: 8,
+														border: "1px solid #E1E3E5",
+													}}
+												/>
+												<InlineStack gap="200" wrap>
+													<Button
+														onClick={() => heroFileRef.current?.click()}
+														loading={heroUploading}
+													>
+														{t("widget.changeHeroBackground")}
+													</Button>
+													<Button
+														tone="critical"
+														onClick={() =>
+															onChange({ ...config, tryon_layout_background_image: "" })
+														}
+													>
+														{t("widget.removeHeroBackground")}
+													</Button>
+												</InlineStack>
+											</InlineStack>
+										) : (
+											<div>
+												<Button
+													onClick={() => heroFileRef.current?.click()}
+													loading={heroUploading}
+												>
+													{heroUploading ? t("common.loading") : t("widget.uploadHeroBackground")}
+												</Button>
+											</div>
+										)}
+										<input
+											ref={heroFileRef}
+											type="file"
+											accept="image/*"
+											style={{ display: "none" }}
+											onChange={(event) => {
+												const file = event.target.files?.[0];
+												if (file) void onUploadHeroBackground(file);
+												event.currentTarget.value = "";
+											}}
 										/>
-										<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-											<button
-												type="button"
-											className="omafit-admin-btn"
-												onClick={() => heroFileRef.current?.click()}
-												disabled={heroUploading}
-											>
-												{t("widget.changeHeroBackground")}
-											</button>
-											<button
-												type="button"
-											className="omafit-admin-btn"
-												onClick={() => onChange({ ...config, tryon_layout_background_image: "" })}
-											>
-												{t("widget.removeHeroBackground")}
-											</button>
-										</div>
-									</div>
-								) : (
-									<button
-										type="button"
-										style={buttonBaseStyle}
-										onClick={() => heroFileRef.current?.click()}
-										disabled={heroUploading}
-									>
-										{heroUploading ? t("common.loading") : t("widget.uploadHeroBackground")}
-									</button>
-								)}
+									</BlockStack>
+								) : null}
+							</BlockStack>
+
+							<Box background="bg-surface-secondary" padding="300" borderRadius="200">
+								<BlockStack gap="150">
+									<InlineStack gap="200" blockAlign="center" wrap>
+										<Text as="span" variant="bodyMd" fontWeight="semibold">
+											{t("widget.stylistConsultantLabel")}
+										</Text>
+										<Badge tone={hasStylistConsultantAccess ? "success" : "attention"}>
+											{t("widget.stylistConsultantPlanBadge")}
+										</Badge>
+									</InlineStack>
+									<Text as="p" variant="bodySm" tone="subdued">
+										{t("widget.stylistConsultantHelp")}
+									</Text>
+									<Text as="p" variant="bodySm" tone="subdued">
+										{hasStylistConsultantAccess
+											? t("widget.stylistConsultantEnabled")
+											: t("widget.stylistConsultantLocked")}
+									</Text>
+								</BlockStack>
+							</Box>
+
+							<Divider />
+
+							<BlockStack gap="200">
+								<Text as="span" variant="bodyMd" fontWeight="semibold">
+									{t("widget.logoUrl")}
+								</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{t("widget.logoUrlHelp")}
+								</Text>
+								<InlineStack gap="300" blockAlign="center" wrap>
+									{config.store_logo ? (
+										<img
+											src={config.store_logo}
+											alt={t("widget.logoUrl")}
+											style={{
+												height: 44,
+												maxWidth: 160,
+												objectFit: "contain",
+												borderRadius: 6,
+												border: "1px solid #E1E3E5",
+												padding: 4,
+												background: "#FFFFFF",
+											}}
+										/>
+									) : null}
+									<Button onClick={() => logoFileRef.current?.click()} loading={logoUploading}>
+										{logoUploading ? t("common.loading") : t("widget.logoUrl")}
+									</Button>
+									{config.store_logo ? (
+										<Button
+											tone="critical"
+											variant="plain"
+											onClick={() => onChange({ ...config, store_logo: "" })}
+										>
+											{t("common.remove")}
+										</Button>
+									) : null}
+								</InlineStack>
 								<input
-									ref={heroFileRef}
+									ref={logoFileRef}
 									type="file"
-									accept="image/*"
+									accept="image/png,image/jpeg,image/webp,image/svg+xml"
 									style={{ display: "none" }}
 									onChange={(event) => {
 										const file = event.target.files?.[0];
-										if (file) void onUploadHeroBackground(file);
+										if (file) void onUploadLogo(file);
 										event.currentTarget.value = "";
 									}}
 								/>
-							</div>
-						) : null}
-					</div>
+							</BlockStack>
 
-					<div style={{ display: "grid", gap: 8, padding: 14, borderRadius: 14, background: "#f9fafb", border: "1px solid #e5e7eb" }}>
-						<div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-							<strong>{t("widget.stylistConsultantLabel")}</strong>
-							<span style={planBadgeStyle(hasStylistConsultantAccess ? "success" : "attention")}>
-								{t("widget.stylistConsultantPlanBadge")}
-							</span>
-						</div>
-						<span style={subtleTextStyle}>{t("widget.stylistConsultantHelp")}</span>
-						<span style={subtleTextStyle}>
-							{hasStylistConsultantAccess
-								? t("widget.stylistConsultantEnabled")
-								: t("widget.stylistConsultantLocked")}
-						</span>
-					</div>
+							<Divider />
 
-					<div style={{ display: "grid", gap: 8 }}>
-						<span style={{ ...labelStyle, gap: 0 }}>{t("widget.logoUrl")}</span>
-						<span style={subtleTextStyle}>{t("widget.logoUrlHelp")}</span>
-						<input
-							type="file"
-							accept="image/png,image/jpeg,image/webp,image/svg+xml"
-							onChange={(event) => {
-								const file = event.target.files?.[0];
-								if (file) void onUploadLogo(file);
-								event.currentTarget.value = "";
-							}}
-							disabled={logoUploading}
-						/>
-					</div>
-
-					<label style={labelStyle}>
-						<span>{t("widget.primaryColor")}</span>
-						<div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-							<input
-								type="color"
-								value={config.primary_color}
-								onChange={(event) => onChange({ ...config, primary_color: event.target.value })}
-								style={{ width: 52, height: 40, border: "none", background: "transparent" }}
-							/>
-							<input
-								style={inputStyle}
-								value={config.primary_color}
-								onChange={(event) => onChange({ ...config, primary_color: event.target.value })}
-							/>
-						</div>
-					</label>
-
-					<label style={{ ...labelStyle, gridTemplateColumns: "auto 1fr", alignItems: "center" }}>
-						<input
-							type="checkbox"
-							checked={config.widget_enabled}
-							onChange={(event) => onChange({ ...config, widget_enabled: event.target.checked })}
-						/>
-						<span>{t("widget.enable")}</span>
-					</label>
-
-					<div style={{ display: "grid", gap: 10 }}>
-						<strong>{t("widget.categories")}</strong>
-						<span style={subtleTextStyle}>{t("widget.categoriesHint")}</span>
-						<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-							{collections.map((collection) => {
-								const id = String(collection.id);
-								const handle = String(collection.handle || "").trim();
-								const title = String(collection.title || "").trim();
-								const savedTokens = [id, handle, title].filter(Boolean);
-								const active = savedTokens.some((token) =>
-									config.excluded_collections.includes(token),
-								);
-								return (
-									<button
-										key={id}
-										type="button"
-										onClick={() => {
-											const nextTokens = active
-												? config.excluded_collections.filter(
-														(item) => !savedTokens.includes(item),
-													)
-												: [...config.excluded_collections, ...savedTokens].filter(
-														(item, index, list) =>
-															Boolean(item) && list.indexOf(item) === index,
-													);
-											onChange({
-												...config,
-												excluded_collections: nextTokens,
-											});
-										}}
+							<BlockStack gap="200">
+								<Text as="span" variant="bodyMd" fontWeight="semibold">
+									{t("widget.primaryColor")}
+								</Text>
+								<InlineStack gap="300" blockAlign="center">
+									<input
+										type="color"
+										value={previewColor}
+										onChange={(event) => onChange({ ...config, primary_color: event.target.value })}
 										style={{
-											...buttonBaseStyle,
-											padding: "8px 12px",
-											background: active ? "#fee2e2" : "#ffffff",
-											borderColor: active ? "#ef4444" : "#d1d5db",
+											width: 44,
+											height: 36,
+											border: "1px solid #C9CCCF",
+											borderRadius: 6,
+											background: "transparent",
+											cursor: "pointer",
 										}}
-									>
-										{collection.title}
-									</button>
-								);
-							})}
-						</div>
-					</div>
+									/>
+									<div style={{ flex: 1, maxWidth: 200 }}>
+										<TextField
+											label={t("widget.primaryColor")}
+											labelHidden
+											value={config.primary_color}
+											onChange={(value) => onChange({ ...config, primary_color: value })}
+											autoComplete="off"
+										/>
+									</div>
+								</InlineStack>
+							</BlockStack>
 
-					<button type="button" className="omafit-admin-btn omafit-admin-btn--primary" onClick={onSave} disabled={busy}>
-						{busy ? t("common.loading") : t("common.save")}
-					</button>
-				</div>
+							<Divider />
 
-				<div style={{ ...cardStyle, display: "grid", gap: 16, alignContent: "start" }}>
-					<strong>{t("widget.preview")}</strong>
-					<span style={subtleTextStyle}>{t("widget.ctaPreviewLabel")}</span>
-					<div
-						style={{
-							border: "1px solid #e5e7eb",
-							borderRadius: 8,
-							padding: 12,
-							display: "inline-block",
-							width: "fit-content",
-							maxWidth: "100%",
-						}}
-					>
-						{isButton ? (
-							<button
-								type="button"
+							<Checkbox
+								label={t("widget.enable")}
+								checked={config.widget_enabled}
+								onChange={(checked) => onChange({ ...config, widget_enabled: checked })}
+							/>
+
+							<Divider />
+
+							<BlockStack gap="200">
+								<Text as="span" variant="bodyMd" fontWeight="semibold">
+									{t("widget.categories")}
+								</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{t("widget.categoriesHint")}
+								</Text>
+								<InlineStack gap="200" wrap>
+									{collections.map((collection) => {
+										const id = String(collection.id);
+										const handle = String(collection.handle || "").trim();
+										const title = String(collection.title || "").trim();
+										const savedTokens = [id, handle, title].filter(Boolean);
+										const active = savedTokens.some((token) =>
+											config.excluded_collections.includes(token),
+										);
+										return (
+											<Button
+												key={id}
+												size="slim"
+												variant={active ? "primary" : "secondary"}
+												tone={active ? "critical" : undefined}
+												onClick={() => {
+													const nextTokens = active
+														? config.excluded_collections.filter(
+																(item) => !savedTokens.includes(item),
+															)
+														: [...config.excluded_collections, ...savedTokens].filter(
+																(item, index, list) =>
+																	Boolean(item) && list.indexOf(item) === index,
+															);
+													onChange({
+														...config,
+														excluded_collections: nextTokens,
+													});
+												}}
+											>
+												{collection.title}
+											</Button>
+										);
+									})}
+								</InlineStack>
+							</BlockStack>
+
+							<InlineStack align="end">
+								<Button variant="primary" onClick={() => void onSave()} loading={busy}>
+									{busy ? t("common.loading") : t("common.save")}
+								</Button>
+							</InlineStack>
+						</BlockStack>
+					</Card>
+				</Layout.Section>
+
+				<Layout.Section variant="oneThird">
+					<Card>
+						<BlockStack gap="300">
+							<Text as="h2" variant="headingMd">
+								{t("widget.preview")}
+							</Text>
+							<Text as="p" variant="bodySm" tone="subdued">
+								{t("widget.ctaPreviewLabel")}
+							</Text>
+							<div
 								style={{
-									fontFamily: previewFontFamily,
-									display: "inline-flex",
-									alignItems: "center",
-									justifyContent: "center",
-									gap: 10,
-									padding: "12px 22px",
-									borderRadius: `${previewRadius}px`,
-									border: `2px solid ${previewColor}`,
-									background: "#ffffff",
-									color: previewColor,
-									cursor: "default",
-									fontSize: 15,
-									fontWeight: 600,
-									lineHeight: 1.25,
-									boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
+									border: "1px solid #E1E3E5",
+									borderRadius: 8,
+									padding: 12,
+									display: "inline-block",
+									width: "fit-content",
 									maxWidth: "100%",
 								}}
 							>
-								<span>{previewText}</span>
-							</button>
-						) : (
-							<a
-								href="#"
-								onClick={(event) => event.preventDefault()}
-								style={{
-									fontFamily: previewFontFamily,
-									color: previewColor,
-									textDecoration: "underline",
-									textUnderlineOffset: 3,
-									cursor: "default",
-								}}
-							>
-								{previewText}
-							</a>
-						)}
-					</div>
-				</div>
-			</div>
-		</div>
+								{isButton ? (
+									<button
+										type="button"
+										style={{
+											fontFamily: previewFontFamily,
+											display: "inline-flex",
+											alignItems: "center",
+											justifyContent: "center",
+											gap: 10,
+											padding: "12px 22px",
+											borderRadius: `${previewRadius}px`,
+											border: `2px solid ${previewColor}`,
+											background: "#ffffff",
+											color: previewColor,
+											cursor: "default",
+											fontSize: 15,
+											fontWeight: 600,
+											lineHeight: 1.25,
+											boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
+											maxWidth: "100%",
+										}}
+									>
+										<span style={{ textAlign: "center" }}>{previewText}</span>
+									</button>
+								) : (
+									<a
+										href="#"
+										onClick={(event) => event.preventDefault()}
+										style={{
+											fontFamily: previewFontFamily,
+											color: previewColor,
+											textDecoration: "underline",
+											textDecorationColor: previewColor,
+											textUnderlineOffset: 3,
+											display: "inline-block",
+											cursor: "default",
+										}}
+									>
+										{previewText}
+									</a>
+								)}
+							</div>
+						</BlockStack>
+					</Card>
+				</Layout.Section>
+			</Layout>
+		</Page>
 	);
 }

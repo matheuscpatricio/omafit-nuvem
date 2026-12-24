@@ -15,12 +15,25 @@ import {
 	normalizeMeasurementRefsForType,
 } from "./sizeChartModel";
 import {
-	buttonBaseStyle,
-	cardStyle,
-	inputStyle,
-	labelStyle,
-	subtleTextStyle,
-} from "./adminUi";
+	Badge,
+	Banner,
+	BlockStack,
+	Box,
+	Button,
+	Card,
+	Checkbox,
+	Divider,
+	InlineGrid,
+	InlineStack,
+	Layout,
+	List,
+	Page,
+	Select,
+	Spinner,
+	Tabs,
+	Text,
+	TextField,
+} from "@shopify/polaris";
 import type { OmafitCollection, OmafitProduct, OmafitSizeChart } from "../shared/models";
 import { authorizedFetch } from "./adminFetch";
 
@@ -326,474 +339,500 @@ export function SizeChartsSection({
 		: productOptions;
 
 	if (loading) {
-		return <div style={cardStyle}>{t("sizeChart.loadingTables")}</div>;
+		return (
+			<Page title={t("sizeChart.title")} subtitle={t("sizeChart.subtitle")}>
+				<Card>
+					<InlineStack gap="300" blockAlign="center">
+						<Spinner size="small" />
+						<Text as="p" variant="bodyMd">
+							{t("sizeChart.loadingTables")}
+						</Text>
+					</InlineStack>
+				</Card>
+			</Page>
+		);
 	}
 
+	const scopeTabs = [
+		{ id: "collection", content: t("sizeChart.configureByCollection") },
+		{ id: "product", content: t("sizeChart.configureByProduct") },
+	];
+
+	const genderTabs = visibleGenderOptions.map((opt) => ({
+		id: `gender-${opt.value}`,
+		content: opt.label,
+	}));
+
+	const measureOptions = [
+		{ value: "peito", label: t("sizeChart.measureChest") },
+		{ value: "cintura", label: t("sizeChart.measureWaist") },
+		{ value: "quadril", label: t("sizeChart.measureHip") },
+		{ value: "comprimento", label: t("sizeChart.measureLength") },
+		{ value: "tornozelo", label: t("sizeChart.measureAnkle") },
+	];
+
 	return (
-		<div style={{ display: "grid", gap: 16 }}>
-			<div style={{ ...cardStyle, display: "grid", gap: 16 }}>
-				<div style={{ display: "grid", gap: 8 }}>
-					<strong style={{ fontSize: 18 }}>{t("sizeChart.title")}</strong>
-					<span style={subtleTextStyle}>{t("sizeChart.subtitle")}</span>
-				</div>
+		<Page
+			title={t("sizeChart.title")}
+			subtitle={t("sizeChart.subtitle")}
+			primaryAction={{
+				content: saving ? t("common.loading") : t("sizeChart.saveTables"),
+				onAction: () => void saveSizeCharts(),
+				loading: saving,
+			}}
+		>
+			<Layout>
+				<Layout.Section>
+					<Card>
+						<BlockStack gap="500">
+							<BlockStack gap="200">
+								<Text as="h2" variant="headingMd">
+									{t("sizeChart.configureSizeTables")}
+								</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{t("sizeChart.configureHelp")}
+								</Text>
+							</BlockStack>
 
-				<div>
-					<strong style={{ fontSize: 15 }}>{t("sizeChart.configureSizeTables")}</strong>
-					<p style={{ ...subtleTextStyle, margin: "8px 0 12px" }}>{t("sizeChart.configureHelp")}</p>
-					<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} className="omafit-admin-nav">
-						<button
-							type="button"
-							className={`omafit-admin-nav__item${selectedScopeTab === 0 ? " omafit-admin-nav__item--active" : ""}`}
-							onClick={() => setSelectedScopeTab(0)}
-						>
-							{t("sizeChart.configureByCollection")}
-						</button>
-						<button
-							type="button"
-							className={`omafit-admin-nav__item${selectedScopeTab === 1 ? " omafit-admin-nav__item--active" : ""}`}
-							onClick={() => setSelectedScopeTab(1)}
-						>
-							{t("sizeChart.configureByProduct")}
-						</button>
-					</div>
-				</div>
-
-				{selectedScope === "product" ? (
-					<div style={{ display: "grid", gap: 8 }}>
-						{productsLoading ? (
-							<span style={subtleTextStyle}>{t("sizeChart.loadingProducts")}</span>
-						) : null}
-						{productsError ? (
-							<span style={{ color: "#b91c1c", fontSize: 14 }}>{productsError}</span>
-						) : null}
-						<label style={labelStyle}>
-							<span>{t("sizeChart.product")}</span>
-							<input
-								style={inputStyle}
-								value={productSearch}
-								placeholder={t("sizeChart.searchProductPlaceholder")}
-								onChange={(e) => setProductSearch(e.target.value)}
-								onFocus={() => setProductSearch("")}
-								disabled={productHandles.length === 0}
-							/>
-						</label>
-						{productHandles.length === 0 ? (
-							<span style={subtleTextStyle}>{t("sizeChart.noProductsFound")}</span>
-						) : (
-							<div
-								style={{
-									maxHeight: 220,
-									overflowY: "auto",
-									border: "1px solid #e5e7eb",
-									borderRadius: 12,
-								}}
-							>
-								{(productSearch.trim() ? filteredProductOptions : productOptions).map((opt) => (
-									<button
-										key={opt.value}
-										type="button"
-										onClick={() => {
-											setSelectedProductIndex(opt.value);
-											setProductSearch("");
-										}}
-										style={{
-											...buttonBaseStyle,
-											width: "100%",
-											textAlign: "left",
-											borderRadius: 0,
-											border: "none",
-											borderBottom: "1px solid #f3f4f6",
-											background:
-												selectedProductIndex === opt.value ? "#f3f4f6" : "#ffffff",
-										}}
-									>
-										{opt.label}
-									</button>
-								))}
-								{productSearch.trim() && filteredProductOptions.length === 0 ? (
-									<div style={{ padding: 12, ...subtleTextStyle }}>
-										{t("sizeChart.noProductsMatchSearch")}
-									</div>
-								) : null}
-							</div>
-						)}
-					</div>
-				) : (
-					<div style={{ display: "grid", gap: 8 }}>
-						<label style={labelStyle}>
-							<span>{t("sizeChart.collection")}</span>
-							<input
-								style={inputStyle}
-								value={collectionSearch}
-								placeholder={t("sizeChart.searchCollectionPlaceholder")}
-								onChange={(e) => setCollectionSearch(e.target.value)}
-								onFocus={() => setCollectionSearch("")}
-							/>
-						</label>
-						<div
-							style={{
-								maxHeight: 220,
-								overflowY: "auto",
-								border: "1px solid #e5e7eb",
-								borderRadius: 12,
-							}}
-						>
-							{(collectionSearch.trim() ? filteredCollectionOptions : collectionOptions).map(
-								(opt) => (
-									<button
-										key={opt.value}
-										type="button"
-										onClick={() => {
-											setSelectedCollectionIndex(opt.value);
-											setCollectionSearch("");
-										}}
-										style={{
-											...buttonBaseStyle,
-											width: "100%",
-											textAlign: "left",
-											borderRadius: 0,
-											border: "none",
-											borderBottom: "1px solid #f3f4f6",
-											background:
-												selectedCollectionIndex === opt.value ? "#f3f4f6" : "#ffffff",
-										}}
-									>
-										{opt.label}
-									</button>
-								),
-							)}
-							{collectionSearch.trim() && filteredCollectionOptions.length === 0 ? (
-								<div style={{ padding: 12, ...subtleTextStyle }}>
-									{t("sizeChart.noCollectionsMatchSearch")}
-								</div>
-							) : null}
-						</div>
-					</div>
-				)}
-
-				<div style={{ display: "grid", gap: 8 }}>
-					<strong>{t("sizeChart.genderScopeTitle")}</strong>
-					<span style={subtleTextStyle}>{t("sizeChart.genderScopeHelp")}</span>
-					{(
-						[
-							["both", t("sizeChart.genderScopeBoth")],
-							["male", t("sizeChart.genderScopeMale")],
-							["female", t("sizeChart.genderScopeFemale")],
-						] as const
-					).map(([value, label]) => (
-						<label key={value} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-							<input
-								type="checkbox"
-								checked={selectedGenderScope === value}
-								onChange={(e) => e.target.checked && setGenderScope(selectedHandle, value)}
-							/>
-							<span>{label}</span>
-						</label>
-					))}
-				</div>
-
-				<div style={{ display: "grid", gap: 8 }}>
-					<strong>{t("sizeChart.collectionTypeTitle")}</strong>
-					<span style={subtleTextStyle}>{t("sizeChart.selectOneOption")}</span>
-					{(
-						[
-							["upper", t("sizeChart.collectionTypeUpper")],
-							["lower", t("sizeChart.collectionTypeLower")],
-							["full", t("sizeChart.collectionTypeFull")],
-							["footwear", t("sizeChart.collectionTypeFootwear")],
-						] as const
-					).map(([value, label]) => (
-						<label key={value} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-							<input
-								type="checkbox"
-								checked={selectedCollectionType === value}
-								onChange={(e) =>
-									e.target.checked && setCollectionType(selectedHandle, value)
-								}
-							/>
-							<span>{label}</span>
-						</label>
-					))}
-				</div>
-
-				{!isFootwearSelected ? (
-					<div style={{ display: "grid", gap: 8 }}>
-						<strong>{t("sizeChart.collectionElasticityTitle")}</strong>
-						<span style={subtleTextStyle}>{t("sizeChart.selectOneOption")}</span>
-						{(
-							[
-								["structured", t("sizeChart.collectionElasticityStructured")],
-								["light_flex", t("sizeChart.collectionElasticityLightFlex")],
-								["flexible", t("sizeChart.collectionElasticityFlexible")],
-								["high_elasticity", t("sizeChart.collectionElasticityHighElasticity")],
-							] as const
-						).map(([value, label]) => (
-							<label key={value} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-								<input
-									type="checkbox"
-									checked={getCollectionElasticity(selectedHandle) === value}
-									onChange={(e) =>
-										e.target.checked && setCollectionElasticity(selectedHandle, value)
-									}
-								/>
-								<span>{label}</span>
-							</label>
-						))}
-					</div>
-				) : null}
-
-				<hr style={{ border: "none", borderTop: "1px solid #e5e7eb" }} />
-
-				<div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-					<strong>
-						{t("sizeChart.table")} {visibleGenderOptions[visibleGenderTab]?.label || ""} ·{" "}
-						{selectedDisplayLabel}
-					</strong>
-					<span
-						style={{
-							fontSize: 12,
-							fontWeight: 600,
-							padding: "4px 10px",
-							borderRadius: 999,
-							background: currentChart.enabled ? "#dcfce7" : "#f3f4f6",
-							color: currentChart.enabled ? "#166534" : "#6b7280",
-						}}
-					>
-						{currentChart.enabled ? t("common.active") : t("common.inactive")}
-					</span>
-				</div>
-
-				<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} className="omafit-admin-nav">
-					{visibleGenderOptions.map((opt, index) => (
-						<button
-							key={opt.value}
-							type="button"
-							className={`omafit-admin-nav__item${visibleGenderTab === index ? " omafit-admin-nav__item--active" : ""}`}
-							onClick={() => setSelectedGenderTab(index)}
-						>
-							{opt.label}
-						</button>
-					))}
-				</div>
-
-				<div style={{ ...cardStyle, display: "grid", gap: 14 }}>
-					<div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-						<strong>{t("sizeChart.measureRefs")}</strong>
-						<button
-							type="button"
-							className={currentChart.enabled ? "omafit-admin-btn" : "omafit-admin-btn omafit-admin-btn--primary"}
-							onClick={() =>
-								setChart(selectedHandle, currentGender, (c) => ({
-									...c,
-									enabled: !c.enabled,
-									sizes: !c.enabled ? c.sizes : [],
-								}))
-							}
-						>
-							{currentChart.enabled ? t("sizeChart.disableTable") : t("sizeChart.enableTable")}
-						</button>
-					</div>
-
-					{currentChart.enabled ? (
-						<>
-							{isFootwearSelected ? (
-								<span>{t("sizeChart.measureFootSize")}</span>
-							) : (
-								<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
-									{[0, 1, 2].map((index) => (
-										<label key={index} style={labelStyle}>
-											<span>{t("sizeChart.measureN", { n: String(index + 1) })}</span>
-											<select
-												style={inputStyle}
-												value={currentChart.measurementRefs[index] ?? DEFAULT_REFS[index]}
-												onChange={(e) => {
-													const refs = [...currentChart.measurementRefs];
-													const oldKey = refs[index];
-													const value = e.target.value;
-													if (refs[index] === value) return;
-													const otherIndex = refs.findIndex(
-														(r, i) => i !== index && r === value,
-													);
-													const isSwap = otherIndex >= 0;
-													if (isSwap) refs[otherIndex] = oldKey;
-													refs[index] = value;
-													setChart(selectedHandle, currentGender, (c) => ({
-														...c,
-														measurementRefs: refs,
-														sizes: c.sizes.map((row) => {
-															const next: Record<string, string> = { size: row.size };
-															for (const key of refs) {
-																if (key === value) next[key] = row[oldKey] ?? "";
-																else if (key === oldKey && isSwap) next[key] = row[value] ?? "";
-																else next[key] = row[key] ?? "";
-															}
-															return next;
-														}),
-													}));
-												}}
-											>
-												{[
-													["peito", t("sizeChart.measureChest")],
-													["cintura", t("sizeChart.measureWaist")],
-													["quadril", t("sizeChart.measureHip")],
-													["comprimento", t("sizeChart.measureLength")],
-													["tornozelo", t("sizeChart.measureAnkle")],
-												].map(([value, label]) => (
-													<option key={value} value={value}>
-														{label}
-													</option>
-												))}
-											</select>
-										</label>
-									))}
-								</div>
-							)}
-
-							{currentChart.sizes.length === 0 ? (
-								<div style={{ textAlign: "center", display: "grid", gap: 8 }}>
-									<span style={subtleTextStyle}>{t("sizeChart.noSizes")}</span>
-									<button
-										type="button"
-										style={buttonBaseStyle}
-										onClick={() =>
-											setChart(selectedHandle, currentGender, (c) => ({
-												...c,
-												enabled: true,
-												sizes: [...c.sizes, getDefaultSizesForRefs(c.measurementRefs)],
-											}))
-										}
-									>
-										{t("sizeChart.addFirstSize")}
-									</button>
-								</div>
-							) : (
-								<div style={{ display: "grid", gap: 12 }}>
-									{currentChart.sizes.map((row, index) => (
-										<div
-											key={`size-row-${index}`}
-											style={{ ...cardStyle, display: "grid", gap: 10 }}
-										>
+							<Tabs tabs={scopeTabs} selected={selectedScopeTab} onSelect={setSelectedScopeTab}>
+								<Box paddingBlockStart="400">
+									{selectedScope === "product" ? (
+										<BlockStack gap="300">
+											{productsLoading ? (
+												<InlineStack gap="200" blockAlign="center">
+													<Spinner size="small" />
+													<Text as="span" variant="bodySm" tone="subdued">
+														{t("sizeChart.loadingProducts")}
+													</Text>
+												</InlineStack>
+											) : null}
+											{productsError ? (
+												<Banner tone="critical">
+													<p>{productsError}</p>
+												</Banner>
+											) : null}
+											<TextField
+												label={t("sizeChart.product")}
+												value={productSearch}
+												placeholder={t("sizeChart.searchProductPlaceholder")}
+												onChange={setProductSearch}
+												onFocus={() => setProductSearch("")}
+												clearButton
+												onClearButtonClick={() => setProductSearch("")}
+												disabled={productHandles.length === 0}
+												autoComplete="off"
+											/>
+											{productHandles.length === 0 ? (
+												<Text as="p" variant="bodySm" tone="subdued">
+													{t("sizeChart.noProductsFound")}
+												</Text>
+											) : (
+												<div
+													style={{
+														maxHeight: 220,
+														overflowY: "auto",
+														border: "1px solid #E1E3E5",
+														borderRadius: 8,
+													}}
+												>
+													{(productSearch.trim() ? filteredProductOptions : productOptions).map((opt) => (
+														<button
+															key={opt.value}
+															type="button"
+															onClick={() => {
+																setSelectedProductIndex(opt.value);
+																setProductSearch("");
+															}}
+															style={{
+																width: "100%",
+																textAlign: "left",
+																padding: "10px 12px",
+																border: "none",
+																borderBottom: "1px solid #F1F2F4",
+																cursor: "pointer",
+																fontSize: 13,
+																fontWeight: selectedProductIndex === opt.value ? 600 : 400,
+																background:
+																	selectedProductIndex === opt.value ? "#F1F2F4" : "#FFFFFF",
+																color: "#202223",
+															}}
+														>
+															{opt.label}
+														</button>
+													))}
+													{productSearch.trim() && filteredProductOptions.length === 0 ? (
+														<Box padding="300">
+															<Text as="p" variant="bodySm" tone="subdued">
+																{t("sizeChart.noProductsMatchSearch")}
+															</Text>
+														</Box>
+													) : null}
+												</div>
+											)}
+										</BlockStack>
+									) : (
+										<BlockStack gap="300">
+											<TextField
+												label={t("sizeChart.collection")}
+												value={collectionSearch}
+												placeholder={t("sizeChart.searchCollectionPlaceholder")}
+												onChange={setCollectionSearch}
+												onFocus={() => setCollectionSearch("")}
+												clearButton
+												onClearButtonClick={() => setCollectionSearch("")}
+												autoComplete="off"
+											/>
 											<div
 												style={{
-													display: "flex",
-													justifyContent: "space-between",
-													gap: 8,
+													maxHeight: 220,
+													overflowY: "auto",
+													border: "1px solid #E1E3E5",
+													borderRadius: 8,
 												}}
 											>
-												<strong>{t("sizeChart.sizeN", { n: String(index + 1) })}</strong>
-												<button
-													type="button"
-													style={{ ...buttonBaseStyle, color: "#b91c1c" }}
+												{(collectionSearch.trim() ? filteredCollectionOptions : collectionOptions).map(
+													(opt) => (
+														<button
+															key={opt.value}
+															type="button"
+															onClick={() => {
+																setSelectedCollectionIndex(opt.value);
+																setCollectionSearch("");
+															}}
+															style={{
+																width: "100%",
+																textAlign: "left",
+																padding: "10px 12px",
+																border: "none",
+																borderBottom: "1px solid #F1F2F4",
+																cursor: "pointer",
+																fontSize: 13,
+																fontWeight: selectedCollectionIndex === opt.value ? 600 : 400,
+																background:
+																	selectedCollectionIndex === opt.value ? "#F1F2F4" : "#FFFFFF",
+																color: "#202223",
+															}}
+														>
+															{opt.label}
+														</button>
+													),
+												)}
+												{collectionSearch.trim() && filteredCollectionOptions.length === 0 ? (
+													<Box padding="300">
+														<Text as="p" variant="bodySm" tone="subdued">
+															{t("sizeChart.noCollectionsMatchSearch")}
+														</Text>
+													</Box>
+												) : null}
+											</div>
+										</BlockStack>
+									)}
+								</Box>
+							</Tabs>
+
+							<Divider />
+
+							<BlockStack gap="200">
+								<Text as="span" variant="bodyMd" fontWeight="semibold">
+									{t("sizeChart.genderScopeTitle")}
+								</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{t("sizeChart.genderScopeHelp")}
+								</Text>
+								{(
+									[
+										["both", t("sizeChart.genderScopeBoth")],
+										["male", t("sizeChart.genderScopeMale")],
+										["female", t("sizeChart.genderScopeFemale")],
+									] as const
+								).map(([value, label]) => (
+									<Checkbox
+										key={value}
+										label={label}
+										checked={selectedGenderScope === value}
+										onChange={(checked) => checked && setGenderScope(selectedHandle, value)}
+									/>
+								))}
+							</BlockStack>
+
+							<Divider />
+
+							<BlockStack gap="200">
+								<Text as="span" variant="bodyMd" fontWeight="semibold">
+									{t("sizeChart.collectionTypeTitle")}
+								</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{t("sizeChart.selectOneOption")}
+								</Text>
+								{(
+									[
+										["upper", t("sizeChart.collectionTypeUpper")],
+										["lower", t("sizeChart.collectionTypeLower")],
+										["full", t("sizeChart.collectionTypeFull")],
+										["footwear", t("sizeChart.collectionTypeFootwear")],
+									] as const
+								).map(([value, label]) => (
+									<Checkbox
+										key={value}
+										label={label}
+										checked={selectedCollectionType === value}
+										onChange={(checked) => checked && setCollectionType(selectedHandle, value)}
+									/>
+								))}
+							</BlockStack>
+
+							{!isFootwearSelected ? (
+								<>
+									<Divider />
+									<BlockStack gap="200">
+										<Text as="span" variant="bodyMd" fontWeight="semibold">
+											{t("sizeChart.collectionElasticityTitle")}
+										</Text>
+										<Text as="p" variant="bodySm" tone="subdued">
+											{t("sizeChart.selectOneOption")}
+										</Text>
+										{(
+											[
+												["structured", t("sizeChart.collectionElasticityStructured")],
+												["light_flex", t("sizeChart.collectionElasticityLightFlex")],
+												["flexible", t("sizeChart.collectionElasticityFlexible")],
+												["high_elasticity", t("sizeChart.collectionElasticityHighElasticity")],
+											] as const
+										).map(([value, label]) => (
+											<Checkbox
+												key={value}
+												label={label}
+												checked={getCollectionElasticity(selectedHandle) === value}
+												onChange={(checked) =>
+													checked && setCollectionElasticity(selectedHandle, value)
+												}
+											/>
+										))}
+									</BlockStack>
+								</>
+							) : null}
+
+							<Divider />
+
+							<InlineStack align="space-between" blockAlign="center" wrap>
+								<Text as="h3" variant="headingMd">
+									{`${t("sizeChart.table")} ${visibleGenderOptions[visibleGenderTab]?.label || ""} · ${selectedDisplayLabel}`}
+								</Text>
+								<Badge tone={currentChart.enabled ? "success" : undefined}>
+									{currentChart.enabled ? t("common.active") : t("common.inactive")}
+								</Badge>
+							</InlineStack>
+
+							<Tabs tabs={genderTabs} selected={visibleGenderTab} onSelect={setSelectedGenderTab}>
+								<Box paddingBlockStart="400">
+									<Box background="bg-surface-secondary" padding="400" borderRadius="200">
+										<BlockStack gap="400">
+											<InlineStack align="space-between" blockAlign="center" wrap>
+												<Text as="h4" variant="headingSm">
+													{t("sizeChart.measureRefs")}
+												</Text>
+												<Button
+													variant={currentChart.enabled ? "secondary" : "primary"}
 													onClick={() =>
 														setChart(selectedHandle, currentGender, (c) => ({
 															...c,
-															sizes: c.sizes.filter((_, i) => i !== index),
+															enabled: !c.enabled,
+															sizes: !c.enabled ? c.sizes : [],
 														}))
 													}
 												>
-													{t("common.remove")}
-												</button>
-											</div>
-											<div
-												style={{
-													display: "grid",
-													gridTemplateColumns: `repeat(${currentChart.measurementRefs.length + 1}, minmax(120px, 1fr))`,
-													gap: 10,
-												}}
-											>
-												<label style={labelStyle}>
-													<span>{t("sizeChart.size")}</span>
-													<input
-														style={inputStyle}
-														value={row.size ?? ""}
-														placeholder={t("sizeChart.placeholderSize")}
-														onChange={(e) =>
-															setChart(selectedHandle, currentGender, (c) => ({
-																...c,
-																sizes: c.sizes.map((r, i) =>
-																	i === index ? { ...r, size: e.target.value } : r,
-																),
-															}))
-														}
-													/>
-												</label>
-												{currentChart.measurementRefs.map((key) => {
-													const labelKey =
-														key === "peito"
-															? "sizeChart.measureChest"
-															: key === "cintura"
-																? "sizeChart.measureWaist"
-																: key === "quadril"
-																	? "sizeChart.measureHip"
-																	: key === "comprimento"
-																		? "sizeChart.measureLength"
-																		: key === "tornozelo"
-																			? "sizeChart.measureAnkle"
-																			: "sizeChart.measureFootSize";
-													return (
-														<label key={key} style={labelStyle}>
-															<span>{t(labelKey)}</span>
-															<input
-																style={inputStyle}
-																type="number"
-																value={String(row[key] ?? "")}
-																onChange={(e) =>
+													{currentChart.enabled
+														? t("sizeChart.disableTable")
+														: t("sizeChart.enableTable")}
+												</Button>
+											</InlineStack>
+
+											{currentChart.enabled ? (
+												<>
+													{isFootwearSelected ? (
+														<Text as="p" variant="bodyMd">
+															{t("sizeChart.measureFootSize")}
+														</Text>
+													) : (
+														<InlineGrid columns={{ xs: 1, sm: 3 }} gap="300">
+															{[0, 1, 2].map((index) => (
+																<Select
+																	key={index}
+																	label={t("sizeChart.measureN", { n: String(index + 1) })}
+																	options={measureOptions}
+																	value={currentChart.measurementRefs[index] ?? DEFAULT_REFS[index]}
+																	onChange={(value) => {
+																		const refs = [...currentChart.measurementRefs];
+																		const oldKey = refs[index];
+																		if (refs[index] === value) return;
+																		const otherIndex = refs.findIndex(
+																			(r, i) => i !== index && r === value,
+																		);
+																		const isSwap = otherIndex >= 0;
+																		if (isSwap) refs[otherIndex] = oldKey;
+																		refs[index] = value;
+																		setChart(selectedHandle, currentGender, (c) => ({
+																			...c,
+																			measurementRefs: refs,
+																			sizes: c.sizes.map((row) => {
+																				const next: Record<string, string> = { size: row.size };
+																				for (const key of refs) {
+																					if (key === value) next[key] = row[oldKey] ?? "";
+																					else if (key === oldKey && isSwap) next[key] = row[value] ?? "";
+																					else next[key] = row[key] ?? "";
+																				}
+																				return next;
+																			}),
+																		}));
+																	}}
+																/>
+															))}
+														</InlineGrid>
+													)}
+
+													{currentChart.sizes.length === 0 ? (
+														<BlockStack gap="200" inlineAlign="center">
+															<Text as="p" variant="bodySm" tone="subdued">
+																{t("sizeChart.noSizes")}
+															</Text>
+															<Button
+																onClick={() =>
 																	setChart(selectedHandle, currentGender, (c) => ({
 																		...c,
-																		sizes: c.sizes.map((r, i) =>
-																			i === index
-																				? { ...r, [key]: e.target.value }
-																				: r,
-																		),
+																		enabled: true,
+																		sizes: [...c.sizes, getDefaultSizesForRefs(c.measurementRefs)],
 																	}))
 																}
-															/>
-														</label>
-													);
-												})}
-											</div>
-										</div>
-									))}
-									<button
-										type="button"
-										style={buttonBaseStyle}
-										onClick={() =>
-											setChart(selectedHandle, currentGender, (c) => ({
-												...c,
-												enabled: true,
-												sizes: [...c.sizes, getDefaultSizesForRefs(c.measurementRefs)],
-											}))
-										}
-									>
-										{t("sizeChart.addSize")}
-									</button>
-								</div>
-							)}
-						</>
-					) : (
-						<span style={subtleTextStyle}>{t("sizeChart.tableDisabledHint")}</span>
-					)}
-				</div>
+															>
+																{t("sizeChart.addFirstSize")}
+															</Button>
+														</BlockStack>
+													) : (
+														<BlockStack gap="300">
+															{currentChart.sizes.map((row, index) => (
+																<Card key={`size-row-${index}`}>
+																	<BlockStack gap="300">
+																		<InlineStack align="space-between" blockAlign="center">
+																			<Text as="span" variant="bodyMd" fontWeight="semibold">
+																				{t("sizeChart.sizeN", { n: String(index + 1) })}
+																			</Text>
+																			<Button
+																				tone="critical"
+																				variant="plain"
+																				onClick={() =>
+																					setChart(selectedHandle, currentGender, (c) => ({
+																						...c,
+																						sizes: c.sizes.filter((_, i) => i !== index),
+																					}))
+																				}
+																			>
+																				{t("common.remove")}
+																			</Button>
+																		</InlineStack>
+																		<InlineGrid
+																			columns={{ xs: 1, sm: Math.min(4, currentChart.measurementRefs.length + 1) as 1 | 2 | 3 | 4 }}
+																			gap="300"
+																		>
+																			<TextField
+																				label={t("sizeChart.size")}
+																				value={row.size ?? ""}
+																				placeholder={t("sizeChart.placeholderSize")}
+																				onChange={(value) =>
+																					setChart(selectedHandle, currentGender, (c) => ({
+																						...c,
+																						sizes: c.sizes.map((r, i) =>
+																							i === index ? { ...r, size: value } : r,
+																						),
+																					}))
+																				}
+																				autoComplete="off"
+																			/>
+																			{currentChart.measurementRefs.map((key) => {
+																				const labelKey =
+																					key === "peito"
+																						? "sizeChart.measureChest"
+																						: key === "cintura"
+																							? "sizeChart.measureWaist"
+																							: key === "quadril"
+																								? "sizeChart.measureHip"
+																								: key === "comprimento"
+																									? "sizeChart.measureLength"
+																									: key === "tornozelo"
+																										? "sizeChart.measureAnkle"
+																										: "sizeChart.measureFootSize";
+																				return (
+																					<TextField
+																						key={key}
+																						label={t(labelKey)}
+																						type="number"
+																						value={String(row[key] ?? "")}
+																						onChange={(value) =>
+																							setChart(selectedHandle, currentGender, (c) => ({
+																								...c,
+																								sizes: c.sizes.map((r, i) =>
+																									i === index ? { ...r, [key]: value } : r,
+																								),
+																							}))
+																						}
+																						autoComplete="off"
+																					/>
+																				);
+																			})}
+																		</InlineGrid>
+																	</BlockStack>
+																</Card>
+															))}
+															<div>
+																<Button
+																	onClick={() =>
+																		setChart(selectedHandle, currentGender, (c) => ({
+																			...c,
+																			enabled: true,
+																			sizes: [...c.sizes, getDefaultSizesForRefs(c.measurementRefs)],
+																		}))
+																	}
+																>
+																	{t("sizeChart.addSize")}
+																</Button>
+															</div>
+														</BlockStack>
+													)}
+												</>
+											) : (
+												<Text as="p" variant="bodySm" tone="subdued">
+													{t("sizeChart.tableDisabledHint")}
+												</Text>
+											)}
+										</BlockStack>
+									</Box>
+								</Box>
+							</Tabs>
 
-				<div style={{ display: "flex", justifyContent: "flex-end" }}>
-					<button
-						type="button"
-						className="omafit-admin-btn omafit-admin-btn--primary"
-						onClick={saveSizeCharts}
-						disabled={saving}
-					>
-						{saving ? t("common.loading") : t("sizeChart.saveTables")}
-					</button>
-				</div>
-			</div>
+							<InlineStack align="end">
+								<Button variant="primary" onClick={() => void saveSizeCharts()} loading={saving}>
+									{saving ? t("common.loading") : t("sizeChart.saveTables")}
+								</Button>
+							</InlineStack>
+						</BlockStack>
+					</Card>
+				</Layout.Section>
 
-			<div style={{ ...cardStyle, display: "grid", gap: 8 }}>
-				<strong>{t("sizeChart.howItWorks")}</strong>
-				<span style={subtleTextStyle}>{t("sizeChart.howBullet1")}</span>
-				<span style={subtleTextStyle}>{t("sizeChart.howBullet2")}</span>
-				<span style={subtleTextStyle}>{t("sizeChart.howBullet3")}</span>
-				<span style={subtleTextStyle}>{t("sizeChart.howBullet4")}</span>
-			</div>
-		</div>
+				<Layout.Section>
+					<Card>
+						<BlockStack gap="300">
+							<Text as="h2" variant="headingMd">
+								{t("sizeChart.howItWorks")}
+							</Text>
+							<List>
+								<List.Item>{t("sizeChart.howBullet1")}</List.Item>
+								<List.Item>{t("sizeChart.howBullet2")}</List.Item>
+								<List.Item>{t("sizeChart.howBullet3")}</List.Item>
+								<List.Item>{t("sizeChart.howBullet4")}</List.Item>
+							</List>
+						</BlockStack>
+					</Card>
+				</Layout.Section>
+			</Layout>
+		</Page>
 	);
 }
