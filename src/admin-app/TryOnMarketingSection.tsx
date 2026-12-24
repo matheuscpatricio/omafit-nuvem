@@ -4,14 +4,20 @@ import {
 	Badge,
 	Banner,
 	BlockStack,
+	Box,
 	Button,
-	ButtonGroup,
 	Card,
+	Checkbox,
+	Divider,
 	InlineStack,
 	Layout,
+	Modal,
 	Page,
+	Select,
 	Spinner,
+	Tabs,
 	Text,
+	TextField,
 } from "@shopify/polaris";
 import { brandColors, subtleTextStyle } from "./adminUi";
 import { useI18n } from "./i18n";
@@ -50,6 +56,7 @@ type RecoveryItem = {
 	id: string;
 	contactMasked?: string;
 	productTitle?: string;
+	productUrl?: string;
 	recommendedSize?: string;
 	status?: string;
 	deliveryStatus?: string | null;
@@ -70,6 +77,12 @@ type ReengagementResponse = {
 		abandonmentWindowMinutes?: number;
 		abandonment_window_minutes?: number;
 		abandonmentWindowHours?: number;
+		emailSubject?: string;
+		email_subject?: string;
+		emailMessage?: string;
+		email_message?: string;
+		whatsappMessage?: string;
+		whatsapp_message?: string;
 	};
 	emailItems?: RecoveryItem[];
 	whatsappItems?: RecoveryItem[];
@@ -132,7 +145,13 @@ export function TryOnMarketingSection({
 	const [connection, setConnection] = useState<WhatsappConnectionStatus>(() => normalizeWhatsappConnectionStatus(null));
 	const [connectingEmbedded, setConnectingEmbedded] = useState(false);
 	const [syncingTemplate, setSyncingTemplate] = useState(false);
-	const [recoveryTab, setRecoveryTab] = useState<"email" | "whatsapp">("email");
+	const [selectedTab, setSelectedTab] = useState<number>(0);
+	const [emailSubject, setEmailSubject] = useState("");
+	const [emailMessage, setEmailMessage] = useState("");
+	const [whatsappMessage, setWhatsappMessage] = useState("");
+	const [emailModalItem, setEmailModalItem] = useState<RecoveryItem | null>(null);
+	const [emailModalSubject, setEmailModalSubject] = useState("");
+	const [emailModalBody, setEmailModalBody] = useState("");
 	const [emailRecoveryItems, setEmailRecoveryItems] = useState<RecoveryItem[]>([]);
 	const [recoveryItems, setRecoveryItems] = useState<RecoveryItem[]>([]);
 	const [captureEmailEnabled, setCaptureEmailEnabled] = useState(true);
@@ -307,6 +326,9 @@ export function TryOnMarketingSection({
 		abandonmentWindowMinutes?: number;
 		captureEmailEnabled?: boolean;
 		captureWhatsappEnabled?: boolean;
+		emailSubject?: string;
+		emailMessage?: string;
+		whatsappMessage?: string;
 	}) => {
 		const prevAuto = whatsappAutoEnabled;
 		const prevWindow = abandonmentWindowMinutes;
@@ -330,6 +352,9 @@ export function TryOnMarketingSection({
 					abandonmentWindowMinutes: nextWindowMinutes,
 					captureEmailEnabled: nextCaptureEmail,
 					captureWhatsappEnabled: nextCaptureWhatsapp,
+					emailSubject: overrides.emailSubject ?? emailSubject,
+					emailMessage: overrides.emailMessage ?? emailMessage,
+					whatsappMessage: overrides.whatsappMessage ?? whatsappMessage,
 				}),
 			});
 			onNotice(t("tryOnMarketing.recoverySettingsSaved"));
@@ -367,6 +392,42 @@ export function TryOnMarketingSection({
 					? t("tryOnMarketing.recoverySentMetaOk")
 					: t("tryOnMarketing.recoverySentManualOk"),
 			);
+			await load();
+		} catch (error) {
+			onError(error instanceof Error ? error.message : t("feedback.error"));
+		} finally {
+			setSendingRecoveryId(null);
+		}
+	};
+
+	const renderTemplate = (tpl: string, item: RecoveryItem) =>
+		String(tpl || "")
+			.replace(/\{\{\s*produto\s*\}\}/gi, item.productTitle || "")
+			.replace(/\{\{\s*tamanho\s*\}\}/gi, item.recommendedSize || "")
+			.replace(/\{\{\s*link\s*\}\}/gi, item.productUrl || "");
+
+	const openEmailModal = (item: RecoveryItem) => {
+		setEmailModalItem(item);
+		setEmailModalSubject(renderTemplate(emailSubject, item));
+		setEmailModalBody(renderTemplate(emailMessage, item));
+	};
+
+	const sendEmailRecoveryItem = async () => {
+		if (!emailModalItem) return;
+		setSendingRecoveryId(emailModalItem.id);
+		try {
+			await fetchJson(withStoreQuery("/api/reengagement/send"), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					abandonedTryonId: emailModalItem.id,
+					channel: "email",
+					subject: emailModalSubject,
+					message: emailModalBody,
+				}),
+			});
+			setEmailModalItem(null);
+			onNotice(t("tryOnMarketing.emailSentOk"));
 			await load();
 		} catch (error) {
 			onError(error instanceof Error ? error.message : t("feedback.error"));
@@ -496,6 +557,22 @@ export function TryOnMarketingSection({
 		);
 	}
 
+	const pageTabs = [
+		{ id: "email", content: `${t("tryOnMarketing.tabEmail")} (${emailRecoveryItems.length})` },
+		{ id: "whatsapp", content: `${t("tryOnMarketing.tabWhatsapp")} (${recoveryItems.length})` },
+		{ id: "settings", content: t("tryOnMarketing.tabSettings") },
+	];
+
+	const windowOptions = [
+		{ label: t("tryOnMarketing.window5m"), value: "5" },
+		{ label: t("tryOnMarketing.window15m"), value: "15" },
+		{ label: t("tryOnMarketing.window30m"), value: "30" },
+		{ label: t("tryOnMarketing.window1h"), value: "60" },
+		{ label: t("tryOnMarketing.window2h"), value: "120" },
+		{ label: t("tryOnMarketing.window6h"), value: "360" },
+		{ label: t("tryOnMarketing.window24h"), value: "1440" },
+	];
+
 	return (
 		<Page title={t("tryOnMarketing.title")} subtitle={t("tryOnMarketing.subtitle")}>
 			<Layout>
@@ -506,8 +583,224 @@ export function TryOnMarketingSection({
 				</Layout.Section>
 
 				<Layout.Section>
-				<Card>
-				<BlockStack gap="300">
+					<Card padding="0">
+						<Tabs tabs={pageTabs} selected={selectedTab} onSelect={setSelectedTab}>
+							<Box padding="400">
+								{selectedTab === 0 ? (
+									<BlockStack gap="300">
+										<Text as="h2" variant="headingMd">
+											{t("tryOnMarketing.tabEmail")}
+										</Text>
+										{emailRecoveryItems.length > 0 ? (
+											<BlockStack gap="200">
+												{emailRecoveryItems.map((item) => {
+													const badge = normalizeDeliveryStatus(item.deliveryStatus || item.lastDeliveryStatus);
+													const isSending = sendingRecoveryId === item.id;
+													const canSend = item.eligible !== false || Boolean(item.canResendWithConfirm);
+													return (
+														<Box
+															key={item.id}
+															background="bg-surface-secondary"
+															padding="300"
+															borderRadius="200"
+														>
+															<InlineStack align="space-between" blockAlign="center" gap="200" wrap>
+																<BlockStack gap="100">
+																	<Text as="span" variant="bodyMd" fontWeight="semibold">
+																		{`${item.contactMasked || "—"} · ${item.productTitle || "—"}${item.recommendedSize && item.recommendedSize !== "—" ? ` (${item.recommendedSize})` : ""}`}
+																	</Text>
+																	{badge ? (
+																		<div>
+																			<Badge>{t(`tryOnMarketing.deliveryStatus.${badge.key}`)}</Badge>
+																		</div>
+																	) : null}
+																</BlockStack>
+																<Button
+																	variant="primary"
+																	disabled={!canSend || isSending}
+																	loading={isSending}
+																	onClick={() => openEmailModal(item)}
+																>
+																	{t("tryOnMarketing.sendEmail")}
+																</Button>
+															</InlineStack>
+														</Box>
+													);
+												})}
+											</BlockStack>
+										) : (
+											<Text as="p" variant="bodySm" tone="subdued">
+												{t("tryOnMarketing.recoveryEmptyEmail")}
+											</Text>
+										)}
+									</BlockStack>
+								) : null}
+
+								{selectedTab === 1 ? (
+									<BlockStack gap="400">
+										<InlineStack align="space-between" blockAlign="center" gap="200" wrap>
+											<Text as="h2" variant="headingMd">
+												{t("tryOnMarketing.recoveryTitle")}
+											</Text>
+											<Badge tone={metaApiReady ? "success" : "info"}>
+												{metaApiReady
+													? t("tryOnMarketing.recoveryModeMeta")
+													: t("tryOnMarketing.recoveryModeManual")}
+											</Badge>
+										</InlineStack>
+										{recoveryItems.length > 0 ? (
+											<BlockStack gap="200">
+												{recoveryItems.map((item) => {
+													const badge = normalizeDeliveryStatus(item.deliveryStatus || item.lastDeliveryStatus);
+													const isSending = sendingRecoveryId === item.id;
+													const canSend = item.eligible !== false || Boolean(item.canResendWithConfirm);
+													return (
+														<Box
+															key={item.id}
+															background="bg-surface-secondary"
+															padding="300"
+															borderRadius="200"
+														>
+															<InlineStack align="space-between" blockAlign="center" gap="200" wrap>
+																<BlockStack gap="100">
+																	<Text as="span" variant="bodyMd" fontWeight="semibold">
+																		{`${item.contactMasked || "—"} · ${item.productTitle || "—"}${item.recommendedSize && item.recommendedSize !== "—" ? ` (${item.recommendedSize})` : ""}`}
+																	</Text>
+																	{badge ? (
+																		<div>
+																			<Badge>{t(`tryOnMarketing.deliveryStatus.${badge.key}`)}</Badge>
+																		</div>
+																	) : null}
+																</BlockStack>
+																<InlineStack gap="200" wrap>
+																	{metaApiReady ? (
+																		<Button
+																			variant="primary"
+																			disabled={!canSend || isSending}
+																			loading={isSending}
+																			onClick={() => void sendRecoveryItem(item, "meta")}
+																		>
+																			{t("tryOnMarketing.recoverySendMeta")}
+																		</Button>
+																	) : null}
+																	<Button
+																		variant={metaApiReady ? "secondary" : "primary"}
+																		disabled={!canSend || isSending}
+																		onClick={() => void sendRecoveryItem(item, "manual")}
+																	>
+																		{t("tryOnMarketing.recoverySendManual")}
+																	</Button>
+																</InlineStack>
+															</InlineStack>
+														</Box>
+													);
+												})}
+											</BlockStack>
+										) : (
+											<Text as="p" variant="bodySm" tone="subdued">
+												{t("tryOnMarketing.recoveryEmpty")}
+											</Text>
+										)}
+									</BlockStack>
+								) : null}
+
+								{selectedTab === 2 ? (
+									<BlockStack gap="400">
+										<Text as="h2" variant="headingMd">
+											{t("tryOnMarketing.captureSettingsTitle")}
+										</Text>
+										<Checkbox
+											label={t("tryOnMarketing.captureEmailLabel")}
+											helpText={t("tryOnMarketing.captureEmailHelp")}
+											checked={captureEmailEnabled}
+											disabled={savingAutoToggle}
+											onChange={(checked) => void saveRecoverySettings({ captureEmailEnabled: checked })}
+										/>
+										<Checkbox
+											label={t("tryOnMarketing.captureWhatsappLabel")}
+											helpText={t("tryOnMarketing.captureWhatsappHelp")}
+											checked={captureWhatsappEnabled}
+											disabled={savingAutoToggle}
+											onChange={(checked) => void saveRecoverySettings({ captureWhatsappEnabled: checked })}
+										/>
+										<Checkbox
+											label={t("tryOnMarketing.recoveryAutoToggle")}
+											helpText={
+												metaApiReady
+													? t("tryOnMarketing.recoveryAutoHelp")
+													: t("tryOnMarketing.recoveryAutoRequiresMeta")
+											}
+											checked={whatsappAutoEnabled}
+											disabled={!metaApiReady || savingAutoToggle}
+											onChange={(checked) => void saveRecoverySettings({ whatsappAutoEnabled: checked })}
+										/>
+										<div style={{ maxWidth: 260 }}>
+											<Select
+												label={t("tryOnMarketing.windowLabel")}
+												options={windowOptions}
+												value={String(abandonmentWindowMinutes)}
+												disabled={savingAutoToggle}
+												onChange={(value) =>
+													void saveRecoverySettings({ abandonmentWindowMinutes: Number(value) || 60 })
+												}
+											/>
+										</div>
+
+										<Divider />
+
+										<Text as="h3" variant="headingMd">
+											{t("tryOnMarketing.templatesTitle")}
+										</Text>
+										<Text as="p" variant="bodySm" tone="subdued">
+											{t("tryOnMarketing.templatesHelp")}
+										</Text>
+										<TextField
+											label={t("tryOnMarketing.emailSubjectLabel")}
+											value={emailSubject}
+											onChange={setEmailSubject}
+											autoComplete="off"
+										/>
+										<TextField
+											label={t("tryOnMarketing.emailMessageLabel")}
+											value={emailMessage}
+											onChange={setEmailMessage}
+											multiline={4}
+											autoComplete="off"
+										/>
+										<TextField
+											label={t("tryOnMarketing.whatsappMessageLabel")}
+											value={whatsappMessage}
+											onChange={setWhatsappMessage}
+											multiline={4}
+											autoComplete="off"
+										/>
+										<InlineStack align="end">
+											<Button
+												variant="primary"
+												loading={savingAutoToggle}
+												onClick={() =>
+													void saveRecoverySettings({
+														emailSubject,
+														emailMessage,
+														whatsappMessage,
+													})
+												}
+											>
+												{t("tryOnMarketing.saveTemplates")}
+											</Button>
+										</InlineStack>
+									</BlockStack>
+								) : null}
+							</Box>
+						</Tabs>
+					</Card>
+				</Layout.Section>
+
+				{selectedTab === 1 ? (
+					<>
+						<Layout.Section>
+							<Card>
+								<BlockStack gap="300">
 				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
 					<strong>{t("tryOnMarketing.connectionTitle")}</strong>
 					<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -621,201 +914,10 @@ export function TryOnMarketingSection({
 						</button>
 					</div>
 				) : null}
-				</BlockStack>
-				</Card>
-				</Layout.Section>
 
-				<Layout.Section>
-				<Card>
-				<BlockStack gap="300">
-					<InlineStack align="space-between" blockAlign="center" wrap gap="200">
-						<Text as="h2" variant="headingMd">{t("tryOnMarketing.recoveryTitle")}</Text>
-						<ButtonGroup variant="segmented">
-							<Button pressed={recoveryTab === "email"} onClick={() => setRecoveryTab("email")}>
-								{t("tryOnMarketing.tabEmail")}
-							</Button>
-							<Button pressed={recoveryTab === "whatsapp"} onClick={() => setRecoveryTab("whatsapp")}>
-								{t("tryOnMarketing.tabWhatsapp")}
-							</Button>
-						</ButtonGroup>
-					</InlineStack>
-				{recoveryTab === "email" ? (
-					<div style={{ display: "grid", gap: 12 }}>
-						<label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer" }}>
-							<input
-								type="checkbox"
-								checked={captureEmailEnabled}
-								disabled={savingAutoToggle}
-								onChange={(e) => void saveRecoverySettings({ captureEmailEnabled: e.target.checked })}
-								style={{ marginTop: 3 }}
-							/>
-							<span>
-								<strong style={{ display: "block", fontSize: 13 }}>{t("tryOnMarketing.captureEmailLabel")}</strong>
-								<span style={{ ...subtleTextStyle, fontSize: 12 }}>{t("tryOnMarketing.captureEmailHelp")}</span>
-							</span>
-						</label>
-						{emailRecoveryItems.length > 0 ? (
-							<div style={{ display: "grid", gap: 8 }}>
-								{emailRecoveryItems.map((item) => (
-									<div
-										key={item.id}
-										style={{
-											display: "flex",
-											justifyContent: "space-between",
-											alignItems: "center",
-											gap: 10,
-											flexWrap: "wrap",
-											padding: "10px 12px",
-											borderRadius: 10,
-											background: "rgba(0,0,0,0.03)",
-										}}
-									>
-										<strong style={{ fontSize: 13 }}>
-											{item.contactMasked || "—"} · {item.productTitle || "—"}
-											{item.recommendedSize && item.recommendedSize !== "—" ? ` (${item.recommendedSize})` : ""}
-										</strong>
-									</div>
-								))}
-							</div>
-						) : (
-							<span style={subtleTextStyle}>{t("tryOnMarketing.recoveryEmptyEmail")}</span>
-						)}
-					</div>
-				) : (
-				<>
-				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-					<label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer" }}>
-						<input
-							type="checkbox"
-							checked={captureWhatsappEnabled}
-							disabled={savingAutoToggle}
-							onChange={(e) => void saveRecoverySettings({ captureWhatsappEnabled: e.target.checked })}
-							style={{ marginTop: 3 }}
-						/>
-						<span>
-							<strong style={{ display: "block", fontSize: 13 }}>{t("tryOnMarketing.captureWhatsappLabel")}</strong>
-							<span style={{ ...subtleTextStyle, fontSize: 12 }}>{t("tryOnMarketing.captureWhatsappHelp")}</span>
-						</span>
-					</label>
-					<span
-						style={{
-							padding: "3px 10px",
-							borderRadius: 999,
-							fontSize: 12,
-							fontWeight: 600,
-							background: metaApiReady ? "#dcfce7" : "#e0f2fe",
-							color: metaApiReady ? "#15803d" : "#0369a1",
-						}}
-					>
-						{metaApiReady ? t("tryOnMarketing.recoveryModeMeta") : t("tryOnMarketing.recoveryModeManual")}
-					</span>
-				</div>
-				<label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: metaApiReady ? "pointer" : "not-allowed" }}>
-					<input
-						type="checkbox"
-						checked={whatsappAutoEnabled}
-						disabled={!metaApiReady || savingAutoToggle}
-						onChange={(e) => void saveRecoverySettings({ whatsappAutoEnabled: e.target.checked })}
-						style={{ marginTop: 3 }}
-					/>
-					<span>
-						<strong style={{ display: "block", fontSize: 13 }}>{t("tryOnMarketing.recoveryAutoToggle")}</strong>
-						<span style={{ ...subtleTextStyle, fontSize: 12 }}>
-							{metaApiReady ? t("tryOnMarketing.recoveryAutoHelp") : t("tryOnMarketing.recoveryAutoRequiresMeta")}
-						</span>
-					</span>
-				</label>
-				<label style={{ display: "grid", gap: 4, maxWidth: 220 }}>
-					<span style={{ fontSize: 12, fontWeight: 600 }}>{t("tryOnMarketing.windowLabel")}</span>
-					<select
-						className="omafit-admin-select"
-						value={String(abandonmentWindowMinutes)}
-						disabled={savingAutoToggle}
-						onChange={(e) => void saveRecoverySettings({ abandonmentWindowMinutes: Number(e.target.value) || 60 })}
-					>
-						<option value="5">{t("tryOnMarketing.window5m")}</option>
-						<option value="15">{t("tryOnMarketing.window15m")}</option>
-						<option value="30">{t("tryOnMarketing.window30m")}</option>
-						<option value="60">{t("tryOnMarketing.window1h")}</option>
-						<option value="120">{t("tryOnMarketing.window2h")}</option>
-						<option value="360">{t("tryOnMarketing.window6h")}</option>
-						<option value="1440">{t("tryOnMarketing.window24h")}</option>
-					</select>
-				</label>
-				{recoveryItems.length > 0 ? (
-					<div style={{ display: "grid", gap: 8 }}>
-						{recoveryItems.map((item) => {
-							const badge = normalizeDeliveryStatus(item.deliveryStatus || item.lastDeliveryStatus);
-							const isSending = sendingRecoveryId === item.id;
-							const canSend = item.eligible !== false || Boolean(item.canResendWithConfirm);
-							return (
-								<div
-									key={item.id}
-									style={{
-										display: "flex",
-										justifyContent: "space-between",
-										alignItems: "center",
-										gap: 10,
-										flexWrap: "wrap",
-										padding: "10px 12px",
-										borderRadius: 10,
-										background: "rgba(0,0,0,0.03)",
-									}}
-								>
-									<div style={{ display: "grid", gap: 2 }}>
-										<strong style={{ fontSize: 13 }}>
-											{item.contactMasked || "—"} · {item.productTitle || "—"}
-											{item.recommendedSize && item.recommendedSize !== "—" ? ` (${item.recommendedSize})` : ""}
-										</strong>
-										{badge ? (
-											<span
-												style={{
-													display: "inline-block",
-													width: "fit-content",
-													padding: "2px 8px",
-													borderRadius: 999,
-													fontSize: 11,
-													fontWeight: 600,
-													background: badge.background,
-													color: badge.color,
-												}}
-											>
-												{t(`tryOnMarketing.deliveryStatus.${badge.key}`)}
-											</span>
-										) : null}
-									</div>
-									<div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-										{metaApiReady ? (
-											<button
-												type="button"
-												className="omafit-admin-btn omafit-admin-btn--primary"
-												disabled={!canSend || isSending}
-												onClick={() => void sendRecoveryItem(item, "meta")}
-											>
-												{t("tryOnMarketing.recoverySendMeta")}
-											</button>
-										) : null}
-										<button
-											type="button"
-											className={metaApiReady ? "omafit-admin-btn omafit-admin-btn--secondary" : "omafit-admin-btn omafit-admin-btn--primary"}
-											disabled={!canSend || isSending}
-											onClick={() => void sendRecoveryItem(item, "manual")}
-										>
-											{t("tryOnMarketing.recoverySendManual")}
-										</button>
-									</div>
-								</div>
-							);
-						})}
-					</div>
-				) : (
-					<span style={subtleTextStyle}>{t("tryOnMarketing.recoveryEmpty")}</span>
-				)}
-				</>
-				)}
-				</BlockStack>
-				</Card>
-				</Layout.Section>
+								</BlockStack>
+							</Card>
+						</Layout.Section>
 
 				<Layout.Section>
 				<Card>
@@ -1025,7 +1127,45 @@ export function TryOnMarketingSection({
 				</BlockStack>
 				</Card>
 				</Layout.Section>
+
+					</>
+				) : null}
 			</Layout>
+
+			<Modal
+				open={Boolean(emailModalItem)}
+				onClose={() => setEmailModalItem(null)}
+				title={t("tryOnMarketing.emailPreviewTitle")}
+				primaryAction={{
+					content: t("tryOnMarketing.confirmSendEmail"),
+					onAction: () => void sendEmailRecoveryItem(),
+					loading: Boolean(emailModalItem && sendingRecoveryId === emailModalItem.id),
+				}}
+				secondaryActions={[
+					{
+						content: t("common.cancel"),
+						onAction: () => setEmailModalItem(null),
+					},
+				]}
+			>
+				<Modal.Section>
+					<BlockStack gap="300">
+						<TextField
+							label={t("tryOnMarketing.emailSubjectLabel")}
+							value={emailModalSubject}
+							onChange={setEmailModalSubject}
+							autoComplete="off"
+						/>
+						<TextField
+							label={t("tryOnMarketing.emailMessageLabel")}
+							value={emailModalBody}
+							onChange={setEmailModalBody}
+							multiline={5}
+							autoComplete="off"
+						/>
+					</BlockStack>
+				</Modal.Section>
+			</Modal>
 		</Page>
 	);
 }
