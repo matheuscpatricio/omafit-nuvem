@@ -95,6 +95,7 @@ export type OmafitWidgetConfig = {
 	tryon_layout?: "default" | "sidebar" | "hero";
 	tryon_layout_background_image?: string | null;
 	tryon_enabled?: boolean;
+	font_mode?: "store" | "omafit";
 };
 
 export type OmafitProduct = {

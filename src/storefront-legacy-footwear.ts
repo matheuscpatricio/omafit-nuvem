@@ -1,4 +1,4 @@
-﻿import { getStorefrontFontFamily, sanitizeFontFamilyForCss } from "./shared/storeFont";
+﻿import { normalizeWidgetFontMode, resolveStorefrontWidgetFont } from "./shared/storeFont";
 import { resolveCollectionHandleForStorefront, shouldUseFootwearWidget } from "./shared/widgetFootwearRouting";
 import { getLegacyStorefrontAppBaseUrl, OMAFIT_APP_BASE_URL_DEFAULT } from "./shared/omafitAppBaseUrl";
 import { isCategoryExcluded } from "./shared/categoryExclusion";
@@ -16,6 +16,7 @@ type LegacyStorefrontConfig = {
 	link_text: string;
 	store_logo?: string | null;
 	primary_color?: string;
+	font_mode?: "store" | "omafit" | string | null;
 	widget_enabled: boolean;
 	excluded_collections?: string[];
 };
@@ -225,8 +226,12 @@ function buildWidgetUrl(
 	if (publicId) widgetUrl.searchParams.set("public_id", publicId);
 	if (config.store_logo) widgetUrl.searchParams.set("store_logo", config.store_logo);
 	if (config.primary_color) widgetUrl.searchParams.set("primary_color", config.primary_color);
-	const storeFont = sanitizeFontFamilyForCss(getStorefrontFontFamily());
-	if (storeFont) widgetUrl.searchParams.set("store_font", storeFont);
+	const fontMode = normalizeWidgetFontMode(config.font_mode);
+	const storeFont = resolveStorefrontWidgetFont(fontMode);
+	if (storeFont) {
+		widgetUrl.searchParams.set("store_font", storeFont);
+		widgetUrl.searchParams.set("fontFamily", storeFont);
+	}
 	return widgetUrl.toString();
 }
 

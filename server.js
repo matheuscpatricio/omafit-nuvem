@@ -2241,6 +2241,10 @@ async function buildTryonDebugSnapshot(rawBody, contentType) {
 	};
 }
 
+function normalizeWidgetFontMode(value) {
+	return String(value || "").trim().toLowerCase() === "omafit" ? "omafit" : "store";
+}
+
 async function saveWidgetConfig(storeId, payload, storeUrl = "") {
 	const shopKey = getCanonicalShopKey(storeId);
 	const shopRecord = await loadLegacyShopRecord(storeId, storeUrl).catch(() => null);
@@ -2267,11 +2271,24 @@ async function saveWidgetConfig(storeId, payload, storeUrl = "") {
 		tryon_layout: normalizeWidgetLayout(payload.tryon_layout, heroAllowed),
 		tryon_layout_background_image: bg || null,
 		tryon_enabled: payload.tryon_enabled !== false,
+		font_mode: normalizeWidgetFontMode(payload.font_mode),
 		updated_at: new Date().toISOString(),
 	};
-	const rows = await supabaseUpsert("widget_configurations", [record], {
-		onConflict: "shop_domain",
-	});
+	let rows;
+	try {
+		rows = await supabaseUpsert("widget_configurations", [record], {
+			onConflict: "shop_domain",
+		});
+	} catch (err) {
+		if (String(err?.message || "").includes("font_mode")) {
+			const { font_mode: _ignored, ...fallbackRecord } = record;
+			rows = await supabaseUpsert("widget_configurations", [fallbackRecord], {
+				onConflict: "shop_domain",
+			});
+		} else {
+			throw err;
+		}
+	}
 	const saved = Array.isArray(rows) ? rows[0] || record : record;
 	return normalizeWidgetConfigForClient(saved, planId);
 }
@@ -2431,6 +2448,7 @@ function normalizeWidgetConfigForClient(config, planId = "ondemand") {
 			? String(config.tryon_layout_background_image)
 			: "",
 		tryon_enabled: config?.tryon_enabled !== false,
+		font_mode: normalizeWidgetFontMode(config?.font_mode),
 	};
 }
 
@@ -4414,6 +4432,7 @@ async function handleApi(req, res, reqUrl) {
 				widget_enabled: widgetActive && config?.widget_enabled !== false,
 				tryon_layout: config?.tryon_layout || "default",
 				tryon_enabled: config?.tryon_enabled !== false,
+				font_mode: normalizeWidgetFontMode(config?.font_mode),
 			},
 			widgetUrl: getWidgetBaseUrl(req),
 			publicId,

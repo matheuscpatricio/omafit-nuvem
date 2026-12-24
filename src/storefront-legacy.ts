@@ -1,4 +1,4 @@
-﻿import { getStorefrontFontFamily, sanitizeFontFamilyForCss } from "./shared/storeFont";
+﻿import { normalizeWidgetFontMode, resolveStorefrontWidgetFont } from "./shared/storeFont";
 import {
 	OMAFIT_LEGACY_CTA_BUTTON_ID,
 	OMAFIT_LEGACY_CTA_WRAPPER_ID,
@@ -35,6 +35,7 @@ type LegacyStorefrontConfig = {
 	tryon_layout_background_image?: string | null;
 	tryon_enabled?: boolean;
 	font_family?: string | null;
+	font_mode?: "store" | "omafit" | string | null;
 	admin_locale?: string | null;
 };
 
@@ -420,7 +421,8 @@ function postWidgetContextToIframe(iframe: HTMLIFrameElement, ctx: WidgetIframeC
 		ctx;
 	const shopDomain = `nuvemshop/${store.id}`;
 	const storeName = deriveStoreDisplayName(store.domain);
-	const fontFamily = sanitizeFontFamilyForCss(getStorefrontFontFamily());
+	const fontMode = normalizeWidgetFontMode(config.font_mode);
+	const fontFamily = resolveStorefrontWidgetFont(fontMode, config.font_family);
 	const rawAdminLocale = String(config.admin_locale || "").trim().toLowerCase().replace("_", "-");
 	const storeLanguage = rawAdminLocale.startsWith("es") ? "es" : rawAdminLocale.startsWith("en") ? "en" : "pt";
 	const tryonLayout =
@@ -534,7 +536,7 @@ function postWidgetContextToIframe(iframe: HTMLIFrameElement, ctx: WidgetIframeC
 			widgetOrigin,
 		);
 
-		if (fontFamily) {
+		if (fontMode !== "omafit" && fontFamily) {
 			iframe.contentWindow.postMessage({ type: "omafit-store-font", fontFamily }, widgetOrigin);
 		}
 	};
@@ -560,7 +562,7 @@ function buildWidgetUrl(
 		config.tryon_layout === "hero" || config.tryon_layout === "sidebar"
 			? config.tryon_layout
 			: "default";
-	const fontFamily = sanitizeFontFamilyForCss(getStorefrontFontFamily());
+	const fontFamily = resolveStorefrontWidgetFont(config.font_mode, config.font_family);
 	const rawAdminLocale = String(config.admin_locale || "").trim().toLowerCase().replace("_", "-");
 	const storeLanguage = rawAdminLocale.startsWith("es") ? "es" : rawAdminLocale.startsWith("en") ? "en" : "pt";
 

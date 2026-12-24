@@ -63,3 +63,25 @@ export function sanitizeFontFamilyForCss(value: string): string {
 
 export const OMAFIT_WIDGET_FONT_FALLBACK =
 	'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+
+export type WidgetFontMode = "store" | "omafit";
+
+export const OMAFIT_DEFAULT_FONT_FAMILY = "Plus Jakarta Sans";
+
+export function normalizeWidgetFontMode(value: unknown): WidgetFontMode {
+	return String(value || "").trim().toLowerCase() === "omafit" ? "omafit" : "store";
+}
+
+export function resolveStorefrontWidgetFont(
+	fontMode: unknown,
+	storeFontOverride?: string | null,
+): string {
+	if (normalizeWidgetFontMode(fontMode) === "omafit") {
+		return OMAFIT_DEFAULT_FONT_FAMILY;
+	}
+	const candidate =
+		storeFontOverride !== undefined && storeFontOverride !== null
+			? String(storeFontOverride).trim()
+			: "";
+	return sanitizeFontFamilyForCss(candidate || getStorefrontFontFamily());
+}
