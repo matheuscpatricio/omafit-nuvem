@@ -55,6 +55,7 @@ import {
 import { forwardWhatsappAdminRequest } from "./lib/whatsapp-proxy.js";
 import {
 	getReengagementAdminState,
+	getReengagementSettings,
 	saveReengagementSettings,
 	sendWhatsappReengagement,
 	runAutoWhatsappReengagement,
@@ -4547,6 +4548,11 @@ async function handleApi(req, res, reqUrl) {
 		const excludedCollections = session
 			? await expandExcludedCategoryTokens(session, normalizedConfig.excluded_collections)
 			: normalizedConfig.excluded_collections;
+		const reengSettings = await getReengagementSettings(
+			getCanonicalShopKey(storeContext.storeId),
+		).catch(() => null);
+		const captureEmailEnabled = reengSettings?.captureEmailEnabled !== false;
+		const captureWhatsappEnabled = reengSettings?.captureWhatsappEnabled !== false;
 		sendJson(res, 200, {
 			config: {
 				...(config || {}),
@@ -4556,7 +4562,13 @@ async function handleApi(req, res, reqUrl) {
 				tryon_layout: config?.tryon_layout || "default",
 				tryon_enabled: config?.tryon_enabled !== false,
 				font_mode: normalizeWidgetFontMode(config?.font_mode),
+				captureEmailEnabled,
+				captureWhatsappEnabled,
+				capture_email_enabled: captureEmailEnabled,
+				capture_whatsapp_enabled: captureWhatsappEnabled,
 			},
+			captureEmailEnabled,
+			captureWhatsappEnabled,
 			widgetUrl: getWidgetBaseUrl(req),
 			publicId,
 			storefront_sdk_enabled,
