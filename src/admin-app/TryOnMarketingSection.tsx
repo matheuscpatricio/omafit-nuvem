@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { authorizedFetch } from "./adminFetch";
-import { brandColors, cardStyle, subtleTextStyle } from "./adminUi";
+import {
+	Badge,
+	Banner,
+	BlockStack,
+	Button,
+	ButtonGroup,
+	Card,
+	InlineStack,
+	Layout,
+	Page,
+	Spinner,
+	Text,
+} from "@shopify/polaris";
+import { brandColors, subtleTextStyle } from "./adminUi";
 import { useI18n } from "./i18n";
 import {
 	DEFAULT_RECOVERY_TEMPLATE_NAME,
@@ -63,28 +76,14 @@ type ReengagementResponse = {
 };
 
 function templateStatusPill(status: TemplateStatus, t: (key: string) => string) {
-	const map: Record<TemplateStatus, { label: string; bg: string; color: string }> = {
-		approved: { label: t("tryOnMarketing.templateApproved"), bg: "#dcfce7", color: "#15803d" },
-		pending: { label: t("tryOnMarketing.templatePending"), bg: "#fef3c7", color: "#92400e" },
-		rejected: { label: t("tryOnMarketing.templateRejected"), bg: "#fee2e2", color: "#b91c1c" },
-		not_created: { label: t("tryOnMarketing.templateNotCreated"), bg: "rgba(0,0,0,0.06)", color: "#4b5563" },
+	const map: Record<TemplateStatus, { label: string; tone: "success" | "attention" | "critical" | "new" }> = {
+		approved: { label: t("tryOnMarketing.templateApproved"), tone: "success" },
+		pending: { label: t("tryOnMarketing.templatePending"), tone: "attention" },
+		rejected: { label: t("tryOnMarketing.templateRejected"), tone: "critical" },
+		not_created: { label: t("tryOnMarketing.templateNotCreated"), tone: "new" },
 	};
 	const pill = map[status];
-	return (
-		<span
-			style={{
-				display: "inline-block",
-				padding: "2px 8px",
-				borderRadius: 999,
-				fontSize: 12,
-				fontWeight: 600,
-				background: pill.bg,
-				color: pill.color,
-			}}
-		>
-			{pill.label}
-		</span>
-	);
+	return <Badge tone={pill.tone}>{pill.label}</Badge>;
 }
 
 type CampaignRow = {
@@ -209,15 +208,26 @@ export function TryOnMarketingSection({
 
 	if (planLocked) {
 		return (
-			<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
-				<strong>{t("tryOnMarketing.title")}</strong>
-				<span style={subtleTextStyle}>{t("tryOnMarketing.planLocked")}</span>
-				{onUpgrade ? (
-					<button type="button" className="omafit-admin-btn omafit-admin-btn--primary" onClick={onUpgrade}>
-						{t("tryOnMarketing.viewPlans")}
-					</button>
-				) : null}
-			</div>
+			<Page title={t("tryOnMarketing.title")}>
+				<Layout>
+					<Layout.Section>
+						<Card>
+							<BlockStack gap="300">
+								<Text as="p" variant="bodyMd" tone="subdued">
+									{t("tryOnMarketing.planLocked")}
+								</Text>
+								{onUpgrade ? (
+									<div>
+										<Button variant="primary" onClick={onUpgrade}>
+											{t("tryOnMarketing.viewPlans")}
+										</Button>
+									</div>
+								) : null}
+							</BlockStack>
+						</Card>
+					</Layout.Section>
+				</Layout>
+			</Page>
 		);
 	}
 
@@ -468,20 +478,36 @@ export function TryOnMarketingSection({
 	};
 
 	if (loading) {
-		return <div style={cardStyle}>{t("tryOnMarketing.loading")}</div>;
+		return (
+			<Page title={t("tryOnMarketing.title")}>
+				<Layout>
+					<Layout.Section>
+						<Card>
+							<BlockStack gap="400" inlineAlign="center">
+								<Spinner size="large" />
+								<Text as="p" variant="bodyMd">
+									{t("tryOnMarketing.loading")}
+								</Text>
+							</BlockStack>
+						</Card>
+					</Layout.Section>
+				</Layout>
+			</Page>
+		);
 	}
 
 	return (
-		<div style={{ display: "grid", gap: 16 }}>
-			<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
-				<strong>{t("tryOnMarketing.title")}</strong>
-				<span style={subtleTextStyle}>{t("tryOnMarketing.subtitle")}</span>
-				<span style={{ ...subtleTextStyle, padding: "10px 12px", borderRadius: 10, background: "rgba(0,0,0,0.04)" }}>
-					{t("tryOnMarketing.introHelp")}
-				</span>
-			</div>
+		<Page title={t("tryOnMarketing.title")} subtitle={t("tryOnMarketing.subtitle")}>
+			<Layout>
+				<Layout.Section>
+					<Banner tone="info">
+						<p>{t("tryOnMarketing.introHelp")}</p>
+					</Banner>
+				</Layout.Section>
 
-			<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
+				<Layout.Section>
+				<Card>
+				<BlockStack gap="300">
 				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
 					<strong>{t("tryOnMarketing.connectionTitle")}</strong>
 					<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -595,28 +621,24 @@ export function TryOnMarketingSection({
 						</button>
 					</div>
 				) : null}
-			</div>
+				</BlockStack>
+				</Card>
+				</Layout.Section>
 
-			<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
-				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-					<strong>{t("tryOnMarketing.recoveryTitle")}</strong>
-					<div style={{ display: "flex", gap: 6 }}>
-						<button
-							type="button"
-							className={recoveryTab === "email" ? "omafit-admin-btn omafit-admin-btn--primary" : "omafit-admin-btn omafit-admin-btn--secondary"}
-							onClick={() => setRecoveryTab("email")}
-						>
-							{t("tryOnMarketing.tabEmail")}
-						</button>
-						<button
-							type="button"
-							className={recoveryTab === "whatsapp" ? "omafit-admin-btn omafit-admin-btn--primary" : "omafit-admin-btn omafit-admin-btn--secondary"}
-							onClick={() => setRecoveryTab("whatsapp")}
-						>
-							{t("tryOnMarketing.tabWhatsapp")}
-						</button>
-					</div>
-				</div>
+				<Layout.Section>
+				<Card>
+				<BlockStack gap="300">
+					<InlineStack align="space-between" blockAlign="center" wrap gap="200">
+						<Text as="h2" variant="headingMd">{t("tryOnMarketing.recoveryTitle")}</Text>
+						<ButtonGroup variant="segmented">
+							<Button pressed={recoveryTab === "email"} onClick={() => setRecoveryTab("email")}>
+								{t("tryOnMarketing.tabEmail")}
+							</Button>
+							<Button pressed={recoveryTab === "whatsapp"} onClick={() => setRecoveryTab("whatsapp")}>
+								{t("tryOnMarketing.tabWhatsapp")}
+							</Button>
+						</ButtonGroup>
+					</InlineStack>
 				{recoveryTab === "email" ? (
 					<div style={{ display: "grid", gap: 12 }}>
 						<label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer" }}>
@@ -791,10 +813,14 @@ export function TryOnMarketingSection({
 				)}
 				</>
 				)}
-			</div>
+				</BlockStack>
+				</Card>
+				</Layout.Section>
 
-			<div style={{ ...cardStyle, display: "grid", gap: 8 }}>
-				<strong>{t("tryOnMarketing.metricsTitle")}</strong>
+				<Layout.Section>
+				<Card>
+				<BlockStack gap="200">
+					<Text as="h2" variant="headingMd">{t("tryOnMarketing.metricsTitle")}</Text>
 				<span style={subtleTextStyle}>
 					{t("tryOnMarketing.metricsCustomers")}: {metrics?.opt_in_count ?? 0}
 				</span>
@@ -807,10 +833,14 @@ export function TryOnMarketingSection({
 				<span style={subtleTextStyle}>
 					{t("tryOnMarketing.metricsDelivered")}: {metrics?.messages_delivered ?? 0}
 				</span>
-			</div>
+				</BlockStack>
+				</Card>
+				</Layout.Section>
 
-			<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
-				<strong>{t("tryOnMarketing.newCampaignTitle")}</strong>
+				<Layout.Section>
+				<Card>
+				<BlockStack gap="300">
+					<Text as="h2" variant="headingMd">{t("tryOnMarketing.newCampaignTitle")}</Text>
 				<span style={subtleTextStyle}>
 					{isExistingPhotoMode ? t("tryOnMarketing.campaignHintExisting") : t("tryOnMarketing.campaignHint")}
 				</span>
@@ -902,10 +932,14 @@ export function TryOnMarketingSection({
 						{t("tryOnMarketing.createCampaign")}
 					</button>
 				</div>
-			</div>
+				</BlockStack>
+				</Card>
+				</Layout.Section>
 
-			<div style={{ ...cardStyle, display: "grid", gap: 12 }}>
-				<strong>{t("tryOnMarketing.campaignsTitle")}</strong>
+				<Layout.Section>
+				<Card>
+				<BlockStack gap="300">
+					<Text as="h2" variant="headingMd">{t("tryOnMarketing.campaignsTitle")}</Text>
 				{campaigns.length === 0 ? (
 					<span style={subtleTextStyle}>{t("tryOnMarketing.campaignsEmpty")}</span>
 				) : (
@@ -988,7 +1022,10 @@ export function TryOnMarketingSection({
 						</table>
 					</div>
 				)}
-			</div>
-		</div>
+				</BlockStack>
+				</Card>
+				</Layout.Section>
+			</Layout>
+		</Page>
 	);
 }
