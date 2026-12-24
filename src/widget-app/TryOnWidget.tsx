@@ -35,7 +35,7 @@ import {
 } from './utils/widgetConfigBootstrap';
 import {
   ensureMannequinPreconnect,
-  preloadAllMannequinSilhouettes,
+  resolveInitialMannequinGender,
   preloadMannequinsForGender,
 } from './utils/mannequinAssets';
 import {
@@ -1908,13 +1908,10 @@ export function TryOnWidget({
   ]);
 
   useEffect(() => {
+    const initialGender = resolveInitialMannequinGender(chartGenderScope);
     if (step === 'calculator') {
       ensureMannequinPreconnect();
-      if (chartGenderScope === 'male' || chartGenderScope === 'female') {
-        preloadMannequinsForGender(chartGenderScope);
-      } else {
-        preloadAllMannequinSilhouettes();
-      }
+      preloadMannequinsForGender(initialGender);
       return;
     }
     if (step !== 'info') return;
@@ -1922,7 +1919,7 @@ export function TryOnWidget({
       const id = window.requestIdleCallback(
         () => {
           ensureMannequinPreconnect();
-          preloadAllMannequinSilhouettes();
+          preloadMannequinsForGender(initialGender);
         },
         { timeout: 2500 }
       );
@@ -1930,7 +1927,7 @@ export function TryOnWidget({
     }
     const t = window.setTimeout(() => {
       ensureMannequinPreconnect();
-      preloadAllMannequinSilhouettes();
+      preloadMannequinsForGender(initialGender);
     }, 500);
     return () => clearTimeout(t);
   }, [step, chartGenderScope]);
