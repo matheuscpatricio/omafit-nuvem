@@ -17,6 +17,11 @@ import {
 	isBillingActive,
 } from "./lib/billing-growth-plus.js";
 import { reactivateWidgetKeyForShop } from "./lib/widget-keys.js";
+import {
+	InvalidWidgetImageError,
+	optimizeWidgetUploadImage,
+	WIDGET_UPLOAD_CACHE_CONTROL,
+} from "./lib/widget-image-optimizer.js";
 import { listStoreProducts, getProductByHandle, getProductCategoryRefsByHandle } from "./lib/nuvemshop-products.js";
 import { expandExcludedCategorySet } from "./lib/category-exclusion.js";
 import {
@@ -4248,21 +4253,33 @@ async function handleApi(req, res, reqUrl) {
 			}
 			const bucket = "widget-assets";
 			await ensureStorageBucket(bucket);
-			const extension = (file.name.split(".").pop() || "png").toLowerCase();
-			const safeExt = /^[a-z0-9]+$/.test(extension) ? extension : "png";
+			const fileBuffer = Buffer.from(await file.arrayBuffer());
+			let optimized;
+			try {
+				optimized = await optimizeWidgetUploadImage(fileBuffer, {
+					kind: "hero",
+					contentType: file.type,
+				});
+			} catch (err) {
+				if (err instanceof InvalidWidgetImageError) {
+					sendJson(res, 400, { error: "Imagem de fundo invalida ou corrompida." });
+					return true;
+				}
+				throw err;
+			}
 			const objectPath = `nuvemshop/${encodeURIComponent(
 				storeContext.storeId,
-			)}/hero-bg-${Date.now()}.${safeExt}`;
-			const fileBuffer = Buffer.from(await file.arrayBuffer());
+			)}/hero-bg-${Date.now()}.${optimized.extension}`;
 			const uploadResponse = await supabaseStorageRequest(
 				`object/${bucket}/${objectPath}`,
 				{
 					method: "POST",
 					headers: {
-						"Content-Type": file.type || "application/octet-stream",
+						"Content-Type": optimized.contentType,
+						"cache-control": WIDGET_UPLOAD_CACHE_CONTROL,
 						"x-upsert": "true",
 					},
-					body: fileBuffer,
+					body: optimized.buffer,
 				},
 			);
 			if (!uploadResponse.ok) {
@@ -4316,21 +4333,33 @@ async function handleApi(req, res, reqUrl) {
 			}
 			const bucket = "widget-assets";
 			await ensureStorageBucket(bucket);
-			const extension = (file.name.split(".").pop() || "png").toLowerCase();
-			const safeExt = /^[a-z0-9]+$/.test(extension) ? extension : "png";
+			const fileBuffer = Buffer.from(await file.arrayBuffer());
+			let optimized;
+			try {
+				optimized = await optimizeWidgetUploadImage(fileBuffer, {
+					kind: "logo",
+					contentType: file.type,
+				});
+			} catch (err) {
+				if (err instanceof InvalidWidgetImageError) {
+					sendJson(res, 400, { error: "Imagem de logo invalida ou corrompida." });
+					return true;
+				}
+				throw err;
+			}
 			const objectPath = `nuvemshop/${encodeURIComponent(
 				storeContext.storeId,
-			)}/logo-${Date.now()}.${safeExt}`;
-			const fileBuffer = Buffer.from(await file.arrayBuffer());
+			)}/logo-${Date.now()}.${optimized.extension}`;
 			const uploadResponse = await supabaseStorageRequest(
 				`object/${bucket}/${objectPath}`,
 				{
 					method: "POST",
 					headers: {
-						"Content-Type": file.type || "application/octet-stream",
+						"Content-Type": optimized.contentType,
+						"cache-control": WIDGET_UPLOAD_CACHE_CONTROL,
 						"x-upsert": "true",
 					},
-					body: fileBuffer,
+					body: optimized.buffer,
 				},
 			);
 			if (!uploadResponse.ok) {
