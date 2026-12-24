@@ -98,6 +98,11 @@ import {
 } from "./lib/privacy-exports.js";
 import { fetchOrderMetricsFromNuvemshop } from "./lib/analytics-orders.js";
 import {
+	buildAnalyticsSummary,
+	enrichSessionsWithNuvemshopProducts,
+	loadNuvemshopOrdersByProduct,
+} from "./lib/analytics-summary.js";
+import {
 	authorizeAdminRequest,
 	isAdminApiRoute,
 	isCronRequestAuthorized,
@@ -3387,7 +3392,7 @@ async function getAnalyticsSummary(storeId, storeUrl = "", days = 30) {
 	const analyticsContext = await resolveAnalyticsStoreContext(storeId, storeUrl);
 	const { shopKey, session, shopRecord, resolvedStoreUrl, domainCandidates } = analyticsContext;
 
-	const sessions = await loadSessionAnalytics(
+	const rawSessions = await loadSessionAnalytics(
 		shopKey,
 		storeId,
 		since.toISOString(),
@@ -3395,6 +3400,10 @@ async function getAnalyticsSummary(storeId, storeUrl = "", days = 30) {
 		resolvedStoreUrl,
 		domainCandidates,
 	);
+	const sessions = await enrichSessionsWithNuvemshopProducts(rawSessions, {
+		session,
+		nuvemshopApi,
+	});
 
 	const genderStats = {
 		male: { heights: [], weights: [] },
@@ -3547,6 +3556,7 @@ async function getAnalyticsSummary(storeId, storeUrl = "", days = 30) {
 		.sort((left, right) => right.count - left.count)
 		.slice(0, 10);
 
+	let attributedOrderIds = [];
 	let orderMetrics = {
 		ordersBefore: null,
 		ordersAfter: 0,
@@ -3578,6 +3588,7 @@ async function getAnalyticsSummary(storeId, storeUrl = "", days = 30) {
 				const time = new Date(dateRaw || "").getTime();
 				return Number.isFinite(time) && time >= sinceMs;
 			});
+			attributedOrderIds = afterRows.map((row) => row?.order_id).filter(Boolean);
 			orderMetrics = rows.reduce(
 				(accumulator, row) => ({
 					...accumulator,
@@ -3651,7 +3662,24 @@ async function getAnalyticsSummary(storeId, storeUrl = "", days = 30) {
 	const estimatedCostAvoided =
 		avgTicket != null ? avoidedReturns * avgTicket : null;
 
+	const ordersByProduct = await loadNuvemshopOrdersByProduct(attributedOrderIds, {
+		session,
+		nuvemshopApi,
+	});
+	const productSummary = buildAnalyticsSummary({
+		sessions,
+		orderMetrics,
+		ordersByProduct,
+		periodDays,
+		currency: usage?.currency || "BRL",
+	});
+
 	return {
+		periodDays: productSummary.periodDays,
+		kpis: productSummary.kpis,
+		productHeatmap: productSummary.productHeatmap,
+		topProducts: productSummary.topProducts,
+		audienceProfile: productSummary.audienceProfile,
 		totalSessions,
 		usage,
 		avgByGender: {
@@ -4944,7 +4972,9 @@ async function handleApi(req, res, reqUrl) {
 
 	if (pathname === "/api/analytics/summary") {
 		if (!storeContext.storeId) {
+			const emptySummary = buildAnalyticsSummary({ sessions: [], periodDays: Number(reqUrl.searchParams.get("days") || 30) || 30 });
 			sendJson(res, 200, {
+				...emptySummary,
 				totalSessions: 0,
 				usage: toUsageSummary({ plan: "ondemand" }),
 				avgByGender: {
