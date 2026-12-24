@@ -60,6 +60,74 @@ export function normalizeShopperEmailInput(raw: unknown): string | null {
   return normalized;
 }
 
+const E164_RE = /^\+[1-9]\d{7,14}$/;
+
+/**
+ * Normalizes a shopper WhatsApp / phone input to E.164 (e.g. "+5511999999999").
+ * In Portuguese ("pt"), 10- or 11-digit Brazilian numbers without country code default to "+55".
+ * Returns null when empty or invalid.
+ */
+export function normalizeShopperPhoneToE164(
+  raw: unknown,
+  language: "pt" | "en" | "es" = "pt",
+): string | null {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return null;
+
+  let cleaned = trimmed.replace(/[\s().-]+/g, "");
+  if (cleaned.startsWith("00")) {
+    cleaned = "+" + cleaned.slice(2);
+  }
+
+  if (cleaned.startsWith("+")) {
+    const digits = cleaned.slice(1).replace(/\D/g, "");
+    const candidate = "+" + digits;
+    return E164_RE.test(candidate) ? candidate : null;
+  }
+
+  const digits = cleaned.replace(/\D/g, "");
+  if (!digits) return null;
+
+  if (language === "pt") {
+    if (digits.length === 10 || digits.length === 11) {
+      const candidate = "+55" + digits;
+      return E164_RE.test(candidate) ? candidate : null;
+    }
+    if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
+      const candidate = "+" + digits;
+      return E164_RE.test(candidate) ? candidate : null;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Formats a WhatsApp input with a friendly Brazilian mask when typing local digits in Portuguese,
+ * while preserving explicit international "+..." inputs cleanly.
+ */
+export function formatShopperPhoneInput(
+  raw: string,
+  language: "pt" | "en" | "es" = "pt",
+): string {
+  const trimmedStart = raw.replace(/^\s+/, "");
+  if (!trimmedStart) return "";
+  if (trimmedStart.startsWith("+")) {
+    const digits = trimmedStart.slice(1).replace(/[^\d\s-]/g, "");
+    return "+" + digits.slice(0, 18);
+  }
+  if (language !== "pt") {
+    return trimmedStart.replace(/[^\d+\s()-]/g, "").slice(0, 20);
+  }
+  const digits = trimmedStart.replace(/\D/g, "").slice(0, 13);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  if (digits.length === 11) return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  return "+" + digits;
+}
+
+
 export function readOpaqueShopperToken(): string | null {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
@@ -110,6 +178,8 @@ export function clearOpaqueShopperToken(): void {
 
 export function buildShopperAccountConsents(params: {
   agenticShareChecked: boolean;
+  whatsappOptIn?: boolean;
+  shopDomain?: string | null;
   platform: 'shopify' | 'nuvemshop' | 'vtex' | 'omafit';
   consentVersion?: string;
 }): ShopperConsentInput[] {
@@ -128,6 +198,16 @@ export function buildShopperAccountConsents(params: {
       scope: 'agentic_measurements_share',
       status: 'granted',
       consent_version: version,
+      platform: params.platform,
+      source: 'widget',
+    });
+  }
+  if (params.whatsappOptIn === true) {
+    list.push({
+      scope: 'merchant_reengagement_whatsapp',
+      status: 'granted',
+      consent_version: version,
+      shop_domain: params.shopDomain ?? null,
       platform: params.platform,
       source: 'widget',
     });
@@ -160,6 +240,7 @@ export function buildShopperOAuthPopupUrl(params: {
   tryonSessionId?: string | null;
   openerOrigin?: string;
   oauthNonce?: string;
+  phoneE164?: string | null;
 }): string {
   const supabaseUrl = getSupabaseUrl().replace(/\/$/, '');
   const callback = new URL(getShopperOAuthCallbackUrl());
@@ -172,6 +253,7 @@ export function buildShopperOAuthPopupUrl(params: {
   if (params.tryonSessionId) callback.searchParams.set('tryon_session_id', params.tryonSessionId);
   if (params.openerOrigin) callback.searchParams.set('opener_origin', params.openerOrigin);
   if (params.oauthNonce) callback.searchParams.set('oauth_nonce', params.oauthNonce);
+  if (params.phoneE164) callback.searchParams.set('phone_e164', params.phoneE164);
 
   const authUrl = new URL(`${supabaseUrl}/auth/v1/authorize`);
   authUrl.searchParams.set('provider', params.provider);
@@ -268,6 +350,7 @@ export async function saveShopperEmailAsync(params: {
   publicId: string;
   deviceId: string;
   email: string;
+  phoneE164?: string | null;
   consents: ShopperConsentInput[];
   tryonSessionId?: string | null;
   locale?: string;
@@ -284,6 +367,7 @@ export async function saveShopperEmailAsync(params: {
     public_id: params.publicId,
     device_id: params.deviceId,
     email: params.email,
+    ...(params.phoneE164 ? { phone_e164: params.phoneE164 } : {}),
     consents: params.consents,
     locale: params.locale || 'pt-BR',
     platform: params.platform,
@@ -437,6 +521,7 @@ export async function exchangeGoogleIdToken(params: {
   platform: 'shopify' | 'nuvemshop' | 'vtex' | 'omafit';
   locale?: string;
   consents: ShopperConsentInput[];
+  phoneE164?: string | null;
   tryonSessionId?: string | null;
 }) {
   return postShopperAccount<{
@@ -455,6 +540,7 @@ export async function exchangeGoogleIdToken(params: {
     platform: params.platform,
     locale: params.locale || 'pt-BR',
     consents: params.consents,
+    ...(params.phoneE164 ? { phone_e164: params.phoneE164 } : {}),
     ...(params.tryonSessionId ? { tryon_session_id: params.tryonSessionId } : {}),
   });
 }
@@ -467,6 +553,7 @@ export async function attemptGoogleFedCmSignIn(params: {
   platform: 'shopify' | 'nuvemshop' | 'vtex' | 'omafit';
   locale?: string;
   consents: ShopperConsentInput[];
+  phoneE164?: string | null;
   tryonSessionId?: string | null;
   onVerified: (shopper: ShopperSessionSummary, opaqueToken: string) => void;
   onFallbackPopup: () => void;
