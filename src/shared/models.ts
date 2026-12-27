@@ -38,6 +38,9 @@ export type OmafitStripeBillingSummary = {
 	subscriptionId: string | null;
 	paymentStatus: string | null;
 	hasPaymentMethod: boolean;
+	billingInterval?: "monthly" | "annual" | null;
+	annualAvailable?: boolean;
+	annualAvailability?: Record<string, boolean>;
 };
 
 export type OmafitAdminContext = {

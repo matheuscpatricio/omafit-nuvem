@@ -14,6 +14,7 @@ import {
 	Banner,
 	BlockStack,
 	Button,
+	ButtonGroup,
 	Card,
 	Divider,
 	InlineGrid,
@@ -420,7 +421,7 @@ function AppContent({ nexo, store }: AdminAppProps) {
 	}, [loadContext, t, withStoreQuery]);
 
 	const activatePlan = useCallback(
-		async (planId: string) => {
+		async (planId: string, billingInterval: BillingInterval = "monthly") => {
 			setBusyAction(`plan:${planId}`);
 			setError(null);
 			try {
@@ -433,7 +434,7 @@ function AppContent({ nexo, store }: AdminAppProps) {
 				}>(withStoreQuery("/api/billing/plan"), {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ planId }),
+					body: JSON.stringify({ planId, billingInterval, interval: billingInterval }),
 				});
 				if (response.checkoutRequired && response.checkoutUrl) {
 					setNotice(t("billing.checkoutRedirect"));
@@ -1106,6 +1107,8 @@ function DashboardSection({
 	);
 }
 
+type BillingInterval = "monthly" | "annual";
+
 function BillingSection({
 	context,
 	copy,
@@ -1117,7 +1120,7 @@ function BillingSection({
 	context: OmafitAdminContext;
 	copy: PolarisDashboardCopy;
 	onSelectSection: (section: SectionId) => void;
-	onActivatePlan: (planId: string) => Promise<void>;
+	onActivatePlan: (planId: string, billingInterval?: BillingInterval) => Promise<void>;
 	onOpenPortal: () => Promise<void>;
 	busyAction: string | null;
 }) {
@@ -1135,6 +1138,25 @@ function BillingSection({
 		if (status === "canceled") return t("billing.stripeCanceled");
 		return stripe.hasPaymentMethod ? t("billing.stripeActive") : null;
 	})();
+
+	const hasActiveSubscription = Boolean(stripe?.subscriptionId) && isActive;
+	const currentInterval: BillingInterval | null =
+		hasActiveSubscription && (stripe?.billingInterval === "annual" || stripe?.billingInterval === "monthly")
+			? stripe.billingInterval
+			: null;
+	const [selectedInterval, setSelectedInterval] = useState<BillingInterval>(currentInterval || "monthly");
+	const [intervalTouched, setIntervalTouched] = useState(false);
+	useEffect(() => {
+		if (!intervalTouched && currentInterval) setSelectedInterval(currentInterval);
+	}, [currentInterval, intervalTouched]);
+	const annualAvailability = stripe?.annualAvailability;
+	const annualOffered =
+		stripe?.configured !== false &&
+		(!annualAvailability || Object.values(annualAvailability).some(Boolean));
+	const chooseInterval = (interval: BillingInterval) => {
+		setIntervalTouched(true);
+		setSelectedInterval(interval);
+	};
 
 	return (
 		<Page
@@ -1228,24 +1250,56 @@ function BillingSection({
 
 				<Layout.Section>
 					<BlockStack gap="400">
-						<BlockStack gap="100">
-							<Text as="h2" variant="headingMd">
-								{copy.billingAvailablePlans}
-							</Text>
-							<Text as="p" variant="bodySm" tone="subdued">
-								{copy.billingAvailablePlansSub}
-							</Text>
-						</BlockStack>
+						<InlineStack align="space-between" blockAlign="center" wrap gap="300">
+							<BlockStack gap="100">
+								<Text as="h2" variant="headingMd">
+									{copy.billingAvailablePlans}
+								</Text>
+								<Text as="p" variant="bodySm" tone="subdued">
+									{copy.billingAvailablePlansSub}
+								</Text>
+							</BlockStack>
+							{annualOffered ? (
+								<ButtonGroup variant="segmented">
+									<Button
+										pressed={selectedInterval === "monthly"}
+										onClick={() => chooseInterval("monthly")}
+									>
+										{t("billing.intervalMonthly")}
+									</Button>
+									<Button
+										pressed={selectedInterval === "annual"}
+										onClick={() => chooseInterval("annual")}
+									>
+										{t("billing.intervalAnnual")}
+									</Button>
+								</ButtonGroup>
+							) : null}
+						</InlineStack>
 
 						<InlineGrid columns={{ xs: 1, sm: 2, md: 3 }} gap="400">
 							{context.billing.plans.map((plan) => {
-								const isCurrent = plan.id === context.billing.plan && isActive;
+								const isCurrentPlan = plan.id === context.billing.plan && isActive;
+								const planAnnualConfigured = annualAvailability
+									? annualAvailability[plan.id] !== false
+									: true;
+								const annualRequested = selectedInterval === "annual" && Boolean(plan.annualPriceUsd);
+								const annualUnavailable = annualRequested && !planAnnualConfigured;
+								const showAnnual = annualRequested && planAnnualConfigured;
+								const cardInterval: BillingInterval = showAnnual ? "annual" : "monthly";
+								const isCurrent =
+									isCurrentPlan && currentInterval === cardInterval;
 								const isBusy = busyAction === `plan:${plan.id}`;
+								const annualLabel = plan.annualPriceUsd
+									? `$${plan.annualPriceUsd.toLocaleString("en-US")}`
+									: "";
 								const priceLabel = (plan as typeof plan & { customPricing?: boolean }).customPricing
 									? t("billing.planCustomPricing")
-									: plan.monthlyPrice > 0
-										? formatMoney(plan.monthlyPrice, plan.currency)
-										: t("billing.free");
+									: showAnnual
+										? `${annualLabel}${t("billing.perYear")}`
+										: plan.monthlyPrice > 0
+											? `${formatMoney(plan.monthlyPrice, plan.currency)}${t("billing.perMonth")}`
+											: t("billing.free");
 
 								return (
 									<Card key={plan.id}>
@@ -1269,9 +1323,11 @@ function BillingSection({
 														{t("billing.trialDays", { days: plan.trialDays })}
 													</Text>
 												) : null}
-												{plan.annualPriceUsd ? (
+												{plan.annualPriceUsd && planAnnualConfigured ? (
 													<Text as="p" variant="bodySm" tone="subdued">
-														{t("billing.annualPrice")}: $${plan.annualPriceUsd.toLocaleString("en-US")}
+														{showAnnual
+															? `${t("billing.annualEquivalent")}: $${Math.round(plan.annualPriceUsd / 12).toLocaleString("en-US")}${t("billing.perMonth")}`
+															: `${t("billing.annualPrice")}: ${annualLabel}${t("billing.perYear")}`}
 														{plan.annualDiscountUsd
 															? ` (${t("billing.annualDiscount", {
 																	amount: `$${plan.annualDiscountUsd.toLocaleString("en-US")}`,
@@ -1308,14 +1364,20 @@ function BillingSection({
 												variant={isCurrent ? "secondary" : "primary"}
 												fullWidth
 												loading={isBusy}
-												disabled={isBusy}
-												onClick={() => void onActivatePlan(plan.id)}
+												disabled={isBusy || annualUnavailable || isCurrent}
+												onClick={() => void onActivatePlan(plan.id, cardInterval)}
 											>
-												{isCurrent
+												{annualUnavailable
+													? t("billing.annualUnavailable")
+													: isCurrent
 													? t("billing.currentPlanBadge")
-													: isActive
-														? t("billing.switchPlan")
-														: t("billing.subscribePlan")}
+													: isCurrentPlan && currentInterval
+														? cardInterval === "annual"
+															? t("billing.switchToAnnual")
+															: t("billing.switchToMonthly")
+														: isActive
+															? t("billing.switchPlan")
+															: t("billing.subscribePlan")}
 											</Button>
 										</BlockStack>
 									</Card>
