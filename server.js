@@ -1,3 +1,7 @@
+import {
+	STOREFRONT_CACHE_CONTROL,
+	createStorefrontCache,
+} from "./lib/storefront-cache.js";
 import { createServer } from "http";
 import {
 	createReadStream,
@@ -207,6 +211,7 @@ function readSessions() {
 }
 
 function saveSessions(sessions) {
+	storefrontCache.clear();
 	writeJsonFile(SESSIONS_FILE, sessions);
 }
 
@@ -725,8 +730,14 @@ async function readJsonBody(req) {
 	return JSON.parse(raw.toString("utf8"));
 }
 
-function sendJson(res, status, payload) {
-	res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+const storefrontCache = createStorefrontCache({
+	freshTtlMs: 120_000,
+	staleTtlMs: 300_000,
+	maxEntries: 2000,
+});
+
+function sendJson(res, status, payload, extraHeaders = {}) {
+	res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", ...extraHeaders });
 	res.end(JSON.stringify(payload));
 }
 
@@ -2284,6 +2295,7 @@ function normalizeWidgetFontMode(value) {
 }
 
 async function saveWidgetConfig(storeId, payload, storeUrl = "") {
+	storefrontCache.invalidateStore(storeId);
 	const shopKey = getCanonicalShopKey(storeId);
 	const shopRecord = await loadLegacyShopRecord(storeId, storeUrl).catch(() => null);
 	const planId = normalizePlanId(shopRecord?.plan || "ondemand");
@@ -2390,6 +2402,7 @@ function sizeChartRowKey(row) {
 }
 
 async function saveSizeCharts(storeId, charts) {
+	storefrontCache.invalidateStore(storeId);
 	const shopKey = getCanonicalShopKey(storeId);
 	const payload = (Array.isArray(charts) ? charts : [])
 		.map((chart) => ({
@@ -2810,6 +2823,7 @@ async function buildBillingDebugSnapshot(storeId, storeUrl = "") {
 }
 
 async function saveBillingPlan(storeId, planId, storeUrl = "", billingInterval = "monthly") {
+	storefrontCache.invalidateStore(storeId);
 	const normalizedPlanId = normalizePlanId(planId || "ondemand");
 	const planDef = getPlanDefinition(normalizedPlanId);
 	const requestedStoreUrl = normalizeStoreUrl(storeUrl);
@@ -4442,6 +4456,7 @@ async function handleApi(req, res, reqUrl) {
 			if (method === "POST" && pathname === "/api/reengagement/settings") {
 				const payload = (await readJsonBody(req)) || {};
 				const result = await saveReengagementSettings(storeKey, payload);
+				storefrontCache.invalidateStore(storeContext.storeId);
 				sendJson(res, result.ok ? 200 : 400, result);
 				return true;
 			}
@@ -4662,7 +4677,6 @@ async function handleApi(req, res, reqUrl) {
 	}
 
 	if (pathname === "/api/storefront/product-categories") {
-		res.setHeader("Cache-Control", "no-store, max-age=0");
 		const productId = String(reqUrl.searchParams.get("product_id") || "").trim();
 		const productHandle = String(reqUrl.searchParams.get("product_handle") || "").trim();
 		if (!storeContext.storeId || (!productId && !productHandle)) {
@@ -4670,25 +4684,35 @@ async function handleApi(req, res, reqUrl) {
 			return true;
 		}
 		try {
-			const widgetSession = await resolveSession(storeContext.storeId, storeContext.storeUrl);
-			if (!widgetSession) {
-				sendJson(res, 200, { category_ids: [], category_handles: [], category_tokens: [] });
-				return true;
-			}
-			let refs = productId
-				? await getProductCategoryRefsById(widgetSession, nuvemshopApi, productId)
-				: { category_ids: [], category_handles: [], category_tokens: [] };
-			if (refs.category_tokens.length === 0 && productHandle) {
-				refs = await getProductCategoryRefsByHandle(
-					widgetSession,
-					nuvemshopApi,
-					productHandle,
-				);
-			}
-			sendJson(res, 200, {
-				category_ids: refs.category_ids,
-				category_handles: refs.category_handles,
-				category_tokens: refs.category_tokens,
+			const cacheKey = `product-categories:${storeContext.storeId}:${productId}:${productHandle}`;
+			const { value: payload, status: cacheStatus } = await storefrontCache.getOrLoad(
+				storeContext.storeId,
+				cacheKey,
+				async () => {
+					const widgetSession = await resolveSession(storeContext.storeId, storeContext.storeUrl);
+					if (!widgetSession) {
+						return { category_ids: [], category_handles: [], category_tokens: [] };
+					}
+					let refs = productId
+						? await getProductCategoryRefsById(widgetSession, nuvemshopApi, productId)
+						: { category_ids: [], category_handles: [], category_tokens: [] };
+					if (refs.category_tokens.length === 0 && productHandle) {
+						refs = await getProductCategoryRefsByHandle(
+							widgetSession,
+							nuvemshopApi,
+							productHandle,
+						);
+					}
+					return {
+						category_ids: refs.category_ids,
+						category_handles: refs.category_handles,
+						category_tokens: refs.category_tokens,
+					};
+				},
+			);
+			sendJson(res, 200, payload, {
+				"Cache-Control": STOREFRONT_CACHE_CONTROL,
+				"X-Omafit-Cache": cacheStatus,
 			});
 		} catch (error) {
 			sendJson(res, 500, {
@@ -4700,7 +4724,6 @@ async function handleApi(req, res, reqUrl) {
 	}
 
 	if (pathname === "/api/storefront/widget-config") {
-		res.setHeader("Cache-Control", "no-store, max-age=0");
 		const theme = reqUrl.searchParams.get("theme");
 		const storefront_sdk_enabled = resolveStorefrontSdkEnabledForStore(
 			theme,
@@ -4719,62 +4742,74 @@ async function handleApi(req, res, reqUrl) {
 			});
 			return true;
 		}
-		const config = await getWidgetConfig(storeContext.storeId);
-		const charts = await getSizeCharts(storeContext.storeId);
-		const footwear_collection_handles = listFootwearCollectionHandles(charts);
-		const size_charts_count = Array.isArray(charts) ? charts.length : 0;
-		const footwear_rows_count = countFootwearSizeChartRows(charts);
-		const footwear_rows_missing_handle =
-			footwear_rows_count > 0 && footwear_collection_handles.length === 0;
-		const resolvedStoreUrl =
-			storeContext.storeUrl ||
-			normalizeStoreUrl(session?.store?.url || session?.store?.domain || "");
-		const shopRecord = await loadLegacyShopRecord(storeContext.storeId, resolvedStoreUrl).catch(
-			() => null,
-		);
-		const billingPlan = normalizePlanId(shopRecord?.plan || "ondemand");
-		const widgetKey = await findWidgetKeyByShopDomain(
-			getCanonicalShopKey(storeContext.storeId),
-		).catch(() => null);
-		const widgetActive = widgetKey?.is_active !== false;
-		const publicId = widgetActive
-			? await resolveWidgetPublicId(storeContext.storeId, resolvedStoreUrl)
-			: "";
-		const normalizedConfig = normalizeWidgetConfigForClient(config, billingPlan);
-		const excludedCollections = session
-			? await expandExcludedCategoryTokens(session, normalizedConfig.excluded_collections)
-			: normalizedConfig.excluded_collections;
-		const reengSettings = await getReengagementSettings(
-			getCanonicalShopKey(storeContext.storeId),
-		).catch(() => null);
-		const captureEmailEnabled = reengSettings?.captureEmailEnabled !== false;
-		const captureWhatsappEnabled = reengSettings?.captureWhatsappEnabled !== false;
-		sendJson(res, 200, {
-			config: {
-				...(config || {}),
-				...normalizedConfig,
-				excluded_collections: excludedCollections,
-				widget_enabled: widgetActive && config?.widget_enabled !== false,
-				tryon_layout: config?.tryon_layout || "default",
-				tryon_enabled: config?.tryon_enabled !== false,
-				font_mode: normalizeWidgetFontMode(config?.font_mode),
-				captureEmailEnabled,
-				captureWhatsappEnabled,
-				capture_email_enabled: captureEmailEnabled,
-				capture_whatsapp_enabled: captureWhatsappEnabled,
+		const widgetBaseUrl = getWidgetBaseUrl(req);
+		const cacheKey = `widget-config:${storeContext.storeId}:${String(theme || "")}:${widgetBaseUrl}`;
+		const { value: payload, status: cacheStatus } = await storefrontCache.getOrLoad(
+			storeContext.storeId,
+			cacheKey,
+			async () => {
+				const config = await getWidgetConfig(storeContext.storeId);
+				const charts = await getSizeCharts(storeContext.storeId);
+				const footwear_collection_handles = listFootwearCollectionHandles(charts);
+				const size_charts_count = Array.isArray(charts) ? charts.length : 0;
+				const footwear_rows_count = countFootwearSizeChartRows(charts);
+				const footwear_rows_missing_handle =
+					footwear_rows_count > 0 && footwear_collection_handles.length === 0;
+				const resolvedStoreUrl =
+					storeContext.storeUrl ||
+					normalizeStoreUrl(session?.store?.url || session?.store?.domain || "");
+				const shopRecord = await loadLegacyShopRecord(storeContext.storeId, resolvedStoreUrl).catch(
+					() => null,
+				);
+				const billingPlan = normalizePlanId(shopRecord?.plan || "ondemand");
+				const widgetKey = await findWidgetKeyByShopDomain(
+					getCanonicalShopKey(storeContext.storeId),
+				).catch(() => null);
+				const widgetActive = widgetKey?.is_active !== false;
+				const publicId = widgetActive
+					? await resolveWidgetPublicId(storeContext.storeId, resolvedStoreUrl)
+					: "";
+				const normalizedConfig = normalizeWidgetConfigForClient(config, billingPlan);
+				const excludedCollections = session
+					? await expandExcludedCategoryTokens(session, normalizedConfig.excluded_collections)
+					: normalizedConfig.excluded_collections;
+				const reengSettings = await getReengagementSettings(
+					getCanonicalShopKey(storeContext.storeId),
+				).catch(() => null);
+				const captureEmailEnabled = reengSettings?.captureEmailEnabled !== false;
+				const captureWhatsappEnabled = reengSettings?.captureWhatsappEnabled !== false;
+				return {
+					config: {
+						...(config || {}),
+						...normalizedConfig,
+						excluded_collections: excludedCollections,
+						widget_enabled: widgetActive && config?.widget_enabled !== false,
+						tryon_layout: config?.tryon_layout || "default",
+						tryon_enabled: config?.tryon_enabled !== false,
+						font_mode: normalizeWidgetFontMode(config?.font_mode),
+						captureEmailEnabled,
+						captureWhatsappEnabled,
+						capture_email_enabled: captureEmailEnabled,
+						capture_whatsapp_enabled: captureWhatsappEnabled,
+					},
+					captureEmailEnabled,
+					captureWhatsappEnabled,
+					widgetUrl: widgetBaseUrl,
+					publicId,
+					storefront_sdk_enabled,
+					billing_plan: billingPlan,
+					stylist_mode_enabled: hasStylistConsultantAccess(billingPlan),
+					hero_layout_enabled: hasGrowthPlusPlan(billingPlan),
+					footwear_collection_handles,
+					size_charts_count,
+					footwear_rows_count,
+					footwear_rows_missing_handle,
+				};
 			},
-			captureEmailEnabled,
-			captureWhatsappEnabled,
-			widgetUrl: getWidgetBaseUrl(req),
-			publicId,
-			storefront_sdk_enabled,
-			billing_plan: billingPlan,
-			stylist_mode_enabled: hasStylistConsultantAccess(billingPlan),
-			hero_layout_enabled: hasGrowthPlusPlan(billingPlan),
-			footwear_collection_handles,
-			size_charts_count,
-			footwear_rows_count,
-			footwear_rows_missing_handle,
+		);
+		sendJson(res, 200, payload, {
+			"Cache-Control": STOREFRONT_CACHE_CONTROL,
+			"X-Omafit-Cache": cacheStatus,
 		});
 		return true;
 	}
