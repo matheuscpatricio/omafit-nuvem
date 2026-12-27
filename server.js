@@ -4495,316 +4495,316 @@ async function handleApi(req, res, reqUrl) {
 				storeContext.storeUrl,
 			).catch(() => null);
 			const planId = normalizePlanId(shopRecord?.plan || "ondemand");
-			const widgetBaseUrl = getWidgetBaseUrl(req);
+			const config = await getWidgetConfig(storeContext.storeId);
+			sendJson(res, 200, {
+				config: normalizeWidgetConfigForClient(config || {}, planId),
+			});
+			return true;
+		}
+		if (method === "POST") {
+			try {
+				const payload = await readJsonBody(req);
+				const config = await saveWidgetConfig(
+					storeContext.storeId,
+					payload,
+					storeContext.storeUrl,
+				);
+				sendJson(res, 200, { config });
+			} catch (error) {
+				sendJson(res, 500, { error: error.message || "Nao foi possivel salvar a configuracao." });
+			}
+			return true;
+		}
+	}
+
+	if (pathname === "/api/widget/hero-background-upload" && method === "POST") {
+		if (!storeContext.storeId) {
+			sendJson(res, 400, { error: "store_id is required" });
+			return true;
+		}
+		try {
+			const rawBody = await readRequestBody(req);
+			const contentType = req.headers["content-type"] || "";
+			const request = new Request("http://localhost/api/widget/hero-background-upload", {
+				method: "POST",
+				headers: { "Content-Type": contentType },
+				body: rawBody,
+			});
+			const formData = await request.formData();
+			const file = formData.get("file");
+			if (!(file instanceof File)) {
+				sendJson(res, 400, { error: "Arquivo de fundo nao enviado." });
+				return true;
+			}
+			if (!file.type.startsWith("image/")) {
+				sendJson(res, 400, { error: "Formato invalido. Use uma imagem." });
+				return true;
+			}
+			if (file.size > 2 * 1024 * 1024) {
+				sendJson(res, 400, { error: "Arquivo muito grande. Limite de 2MB." });
+				return true;
+			}
+			const config = getSupabaseConfig();
+			if (!config) {
+				sendJson(res, 500, { error: "Supabase nao configurado para upload." });
+				return true;
+			}
+			const bucket = "widget-assets";
+			await ensureStorageBucket(bucket);
+			const fileBuffer = Buffer.from(await file.arrayBuffer());
+			let optimized;
+			try {
+				optimized = await optimizeWidgetUploadImage(fileBuffer, {
+					kind: "hero",
+					contentType: file.type,
+				});
+			} catch (err) {
+				if (err instanceof InvalidWidgetImageError) {
+					sendJson(res, 400, { error: "Imagem de fundo invalida ou corrompida." });
+					return true;
+				}
+				throw err;
+			}
+			const objectPath = `nuvemshop/${encodeURIComponent(
+				storeContext.storeId,
+			)}/hero-bg-${Date.now()}.${optimized.extension}`;
+			const uploadResponse = await supabaseStorageRequest(
+				`object/${bucket}/${objectPath}`,
+				{
+					method: "POST",
+					headers: {
+						"Content-Type": optimized.contentType,
+						"cache-control": WIDGET_UPLOAD_CACHE_CONTROL,
+						"x-upsert": "true",
+					},
+					body: optimized.buffer,
+				},
+			);
+			if (!uploadResponse.ok) {
+				const text = await uploadResponse.text().catch(() => "");
+				sendJson(res, 500, {
+					error:
+						parseSupabaseError(text)?.message || "Nao foi possivel enviar a imagem de fundo.",
+				});
+				return true;
+			}
+			const publicUrl = `${config.url}/storage/v1/object/public/${bucket}/${objectPath}`;
+			sendJson(res, 200, { ok: true, url: publicUrl });
+		} catch (error) {
+			sendJson(res, 500, { error: error.message || "Nao foi possivel enviar a imagem de fundo." });
+		}
+		return true;
+	}
+
+	if (pathname === "/api/widget/logo-upload" && method === "POST") {
+		if (!storeContext.storeId) {
+			sendJson(res, 400, { error: "store_id is required" });
+			return true;
+		}
+		try {
+			const rawBody = await readRequestBody(req);
+			const contentType = req.headers["content-type"] || "";
+			const request = new Request("http://localhost/api/widget/logo-upload", {
+				method: "POST",
+				headers: { "Content-Type": contentType },
+				body: rawBody,
+			});
+			const formData = await request.formData();
+			const file = formData.get("file");
+			if (!(file instanceof File)) {
+				sendJson(res, 400, { error: "Arquivo de logo nao enviado." });
+				return true;
+			}
+			const acceptedMime = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+			if (!acceptedMime.includes(file.type)) {
+				sendJson(res, 400, { error: "Formato invalido. Use PNG, JPG, WEBP ou SVG." });
+				return true;
+			}
+			if (file.size > 5 * 1024 * 1024) {
+				sendJson(res, 400, { error: "Arquivo muito grande. Limite de 5MB." });
+				return true;
+			}
+			const config = getSupabaseConfig();
+			if (!config) {
+				sendJson(res, 500, { error: "Supabase nao configurado para upload de logo." });
+				return true;
+			}
+			const bucket = "widget-assets";
+			await ensureStorageBucket(bucket);
+			const fileBuffer = Buffer.from(await file.arrayBuffer());
+			let optimized;
+			try {
+				optimized = await optimizeWidgetUploadImage(fileBuffer, {
+					kind: "logo",
+					contentType: file.type,
+				});
+			} catch (err) {
+				if (err instanceof InvalidWidgetImageError) {
+					sendJson(res, 400, { error: "Imagem de logo invalida ou corrompida." });
+					return true;
+				}
+				throw err;
+			}
+			const objectPath = `nuvemshop/${encodeURIComponent(
+				storeContext.storeId,
+			)}/logo-${Date.now()}.${optimized.extension}`;
+			const uploadResponse = await supabaseStorageRequest(
+				`object/${bucket}/${objectPath}`,
+				{
+					method: "POST",
+					headers: {
+						"Content-Type": optimized.contentType,
+						"cache-control": WIDGET_UPLOAD_CACHE_CONTROL,
+						"x-upsert": "true",
+					},
+					body: optimized.buffer,
+				},
+			);
+			if (!uploadResponse.ok) {
+				const text = await uploadResponse.text().catch(() => "");
+				sendJson(res, 500, {
+					error:
+						parseSupabaseError(text)?.message || "Nao foi possivel enviar o logo para o storage.",
+				});
+				return true;
+			}
+			const publicUrl = `${config.url}/storage/v1/object/public/${bucket}/${objectPath}`;
+			sendJson(res, 200, { ok: true, url: publicUrl });
+		} catch (error) {
+			sendJson(res, 500, { error: error.message || "Nao foi possivel enviar o logo." });
+		}
+		return true;
+	}
+
+	if (pathname === "/api/storefront/product-categories") {
+		const productId = String(reqUrl.searchParams.get("product_id") || "").trim();
+		const productHandle = String(reqUrl.searchParams.get("product_handle") || "").trim();
+		if (!storeContext.storeId || (!productId && !productHandle)) {
+			sendJson(res, 400, { error: "store_id and product_id or product_handle are required", category_ids: [] });
+			return true;
+		}
+		try {
+			const cacheKey = `product-categories:${storeContext.storeId}:${productId}:${productHandle}`;
+			const { value: payload, status: cacheStatus } = await storefrontCache.getOrLoad(
+				storeContext.storeId,
+				cacheKey,
+				async () => {
+					const widgetSession = await resolveSession(storeContext.storeId, storeContext.storeUrl);
+					if (!widgetSession) {
+						return { category_ids: [], category_handles: [], category_tokens: [] };
+					}
+					let refs = productId
+						? await getProductCategoryRefsById(widgetSession, nuvemshopApi, productId)
+						: { category_ids: [], category_handles: [], category_tokens: [] };
+					if (refs.category_tokens.length === 0 && productHandle) {
+						refs = await getProductCategoryRefsByHandle(
+							widgetSession,
+							nuvemshopApi,
+							productHandle,
+						);
+					}
+					return {
+						category_ids: refs.category_ids,
+						category_handles: refs.category_handles,
+						category_tokens: refs.category_tokens,
+					};
+				},
+			);
+			sendJson(res, 200, payload, {
+				"Cache-Control": STOREFRONT_CACHE_CONTROL,
+				"X-Omafit-Cache": cacheStatus,
+			});
+		} catch (error) {
+			sendJson(res, 500, {
+				error: error.message || "product_categories_failed",
+				category_ids: [],
+			});
+		}
+		return true;
+	}
+
+	if (pathname === "/api/storefront/widget-config") {
+		const theme = reqUrl.searchParams.get("theme");
+		const storefront_sdk_enabled = resolveStorefrontSdkEnabledForStore(
+			theme,
+			storeContext.storeId,
+		);
+		if (!storeContext.storeId) {
+			sendJson(res, 200, {
+				config: null,
+				widgetUrl: getWidgetBaseUrl(req),
+				publicId: "",
+				storefront_sdk_enabled: false,
+				footwear_collection_handles: [],
+				size_charts_count: 0,
+				footwear_rows_count: 0,
+				footwear_rows_missing_handle: false,
+			});
+			return true;
+		}
+		const widgetBaseUrl = getWidgetBaseUrl(req);
 		const cacheKey = `widget-config:${storeContext.storeId}:${String(theme || "")}:${widgetBaseUrl}`;
 		const { value: payload, status: cacheStatus } = await storefrontCache.getOrLoad(
 			storeContext.storeId,
 			cacheKey,
 			async () => {
-			const config = await getWidgetConfig(storeContext.storeId);
+				const config = await getWidgetConfig(storeContext.storeId);
+				const charts = await getSizeCharts(storeContext.storeId);
+				const footwear_collection_handles = listFootwearCollectionHandles(charts);
+				const size_charts_count = Array.isArray(charts) ? charts.length : 0;
+				const footwear_rows_count = countFootwearSizeChartRows(charts);
+				const footwear_rows_missing_handle =
+					footwear_rows_count > 0 && footwear_collection_handles.length === 0;
+				const resolvedStoreUrl =
+					storeContext.storeUrl ||
+					normalizeStoreUrl(session?.store?.url || session?.store?.domain || "");
+				const shopRecord = await loadLegacyShopRecord(storeContext.storeId, resolvedStoreUrl).catch(
+					() => null,
+				);
+				const billingPlan = normalizePlanId(shopRecord?.plan || "ondemand");
+				const widgetKey = await findWidgetKeyByShopDomain(
+					getCanonicalShopKey(storeContext.storeId),
+				).catch(() => null);
+				const widgetActive = widgetKey?.is_active !== false;
+				const publicId = widgetActive
+					? await resolveWidgetPublicId(storeContext.storeId, resolvedStoreUrl)
+					: "";
+				const normalizedConfig = normalizeWidgetConfigForClient(config, billingPlan);
+				const excludedCollections = session
+					? await expandExcludedCategoryTokens(session, normalizedConfig.excluded_collections)
+					: normalizedConfig.excluded_collections;
+				const reengSettings = await getReengagementSettings(
+					getCanonicalShopKey(storeContext.storeId),
+				).catch(() => null);
+				const captureEmailEnabled = reengSettings?.captureEmailEnabled !== false;
+				const captureWhatsappEnabled = reengSettings?.captureWhatsappEnabled !== false;
 				return {
-					config: normalizeWidgetConfigForClient(config || {}, planId),
-				});
-				return true;
-			}
-			if (method === "POST") {
-				try {
-					const payload = await readJsonBody(req);
-					const config = await saveWidgetConfig(
-						storeContext.storeId,
-						payload,
-						storeContext.storeUrl,
-					);
-					sendJson(res, 200, { config });
-				} catch (error) {
-					sendJson(res, 500, { error: error.message || "Nao foi possivel salvar a configuracao." });
-				}
-				return true;
-			}
-		}
-
-		if (pathname === "/api/widget/hero-background-upload" && method === "POST") {
-			if (!storeContext.storeId) {
-				sendJson(res, 400, { error: "store_id is required" });
-				return true;
-			}
-			try {
-				const rawBody = await readRequestBody(req);
-				const contentType = req.headers["content-type"] || "";
-				const request = new Request("http://localhost/api/widget/hero-background-upload", {
-					method: "POST",
-					headers: { "Content-Type": contentType },
-					body: rawBody,
-				});
-				const formData = await request.formData();
-				const file = formData.get("file");
-				if (!(file instanceof File)) {
-					sendJson(res, 400, { error: "Arquivo de fundo nao enviado." });
-					return true;
-				}
-				if (!file.type.startsWith("image/")) {
-					sendJson(res, 400, { error: "Formato invalido. Use uma imagem." });
-					return true;
-				}
-				if (file.size > 2 * 1024 * 1024) {
-					sendJson(res, 400, { error: "Arquivo muito grande. Limite de 2MB." });
-					return true;
-				}
-				const config = getSupabaseConfig();
-				if (!config) {
-					sendJson(res, 500, { error: "Supabase nao configurado para upload." });
-					return true;
-				}
-				const bucket = "widget-assets";
-				await ensureStorageBucket(bucket);
-				const fileBuffer = Buffer.from(await file.arrayBuffer());
-				let optimized;
-				try {
-					optimized = await optimizeWidgetUploadImage(fileBuffer, {
-						kind: "hero",
-						contentType: file.type,
-					});
-				} catch (err) {
-					if (err instanceof InvalidWidgetImageError) {
-						sendJson(res, 400, { error: "Imagem de fundo invalida ou corrompida." });
-						return true;
-					}
-					throw err;
-				}
-				const objectPath = `nuvemshop/${encodeURIComponent(
-					storeContext.storeId,
-				)}/hero-bg-${Date.now()}.${optimized.extension}`;
-				const uploadResponse = await supabaseStorageRequest(
-					`object/${bucket}/${objectPath}`,
-					{
-						method: "POST",
-						headers: {
-							"Content-Type": optimized.contentType,
-							"cache-control": WIDGET_UPLOAD_CACHE_CONTROL,
-							"x-upsert": "true",
-						},
-						body: optimized.buffer,
+					config: {
+						...(config || {}),
+						...normalizedConfig,
+						excluded_collections: excludedCollections,
+						widget_enabled: widgetActive && config?.widget_enabled !== false,
+						tryon_layout: config?.tryon_layout || "default",
+						tryon_enabled: config?.tryon_enabled !== false,
+						font_mode: normalizeWidgetFontMode(config?.font_mode),
+						captureEmailEnabled,
+						captureWhatsappEnabled,
+						capture_email_enabled: captureEmailEnabled,
+						capture_whatsapp_enabled: captureWhatsappEnabled,
 					},
-				);
-				if (!uploadResponse.ok) {
-					const text = await uploadResponse.text().catch(() => "");
-					sendJson(res, 500, {
-						error:
-							parseSupabaseError(text)?.message || "Nao foi possivel enviar a imagem de fundo.",
-					});
-					return true;
-				}
-				const publicUrl = `${config.url}/storage/v1/object/public/${bucket}/${objectPath}`;
-				sendJson(res, 200, { ok: true, url: publicUrl });
-			} catch (error) {
-				sendJson(res, 500, { error: error.message || "Nao foi possivel enviar a imagem de fundo." });
-			}
-			return true;
-		}
-
-		if (pathname === "/api/widget/logo-upload" && method === "POST") {
-			if (!storeContext.storeId) {
-				sendJson(res, 400, { error: "store_id is required" });
-				return true;
-			}
-			try {
-				const rawBody = await readRequestBody(req);
-				const contentType = req.headers["content-type"] || "";
-				const request = new Request("http://localhost/api/widget/logo-upload", {
-					method: "POST",
-					headers: { "Content-Type": contentType },
-					body: rawBody,
-				});
-				const formData = await request.formData();
-				const file = formData.get("file");
-				if (!(file instanceof File)) {
-					sendJson(res, 400, { error: "Arquivo de logo nao enviado." });
-					return true;
-				}
-				const acceptedMime = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
-				if (!acceptedMime.includes(file.type)) {
-					sendJson(res, 400, { error: "Formato invalido. Use PNG, JPG, WEBP ou SVG." });
-					return true;
-				}
-				if (file.size > 5 * 1024 * 1024) {
-					sendJson(res, 400, { error: "Arquivo muito grande. Limite de 5MB." });
-					return true;
-				}
-				const config = getSupabaseConfig();
-				if (!config) {
-					sendJson(res, 500, { error: "Supabase nao configurado para upload de logo." });
-					return true;
-				}
-				const bucket = "widget-assets";
-				await ensureStorageBucket(bucket);
-				const fileBuffer = Buffer.from(await file.arrayBuffer());
-				let optimized;
-				try {
-					optimized = await optimizeWidgetUploadImage(fileBuffer, {
-						kind: "logo",
-						contentType: file.type,
-					});
-				} catch (err) {
-					if (err instanceof InvalidWidgetImageError) {
-						sendJson(res, 400, { error: "Imagem de logo invalida ou corrompida." });
-						return true;
-					}
-					throw err;
-				}
-				const objectPath = `nuvemshop/${encodeURIComponent(
-					storeContext.storeId,
-				)}/logo-${Date.now()}.${optimized.extension}`;
-				const uploadResponse = await supabaseStorageRequest(
-					`object/${bucket}/${objectPath}`,
-					{
-						method: "POST",
-						headers: {
-							"Content-Type": optimized.contentType,
-							"cache-control": WIDGET_UPLOAD_CACHE_CONTROL,
-							"x-upsert": "true",
-						},
-						body: optimized.buffer,
-					},
-				);
-				if (!uploadResponse.ok) {
-					const text = await uploadResponse.text().catch(() => "");
-					sendJson(res, 500, {
-						error:
-							parseSupabaseError(text)?.message || "Nao foi possivel enviar o logo para o storage.",
-					});
-					return true;
-				}
-				const publicUrl = `${config.url}/storage/v1/object/public/${bucket}/${objectPath}`;
-				sendJson(res, 200, { ok: true, url: publicUrl });
-			} catch (error) {
-				sendJson(res, 500, { error: error.message || "Nao foi possivel enviar o logo." });
-			}
-			return true;
-		}
-
-		if (pathname === "/api/storefront/product-categories") {
-			const productId = String(reqUrl.searchParams.get("product_id") || "").trim();
-			const productHandle = String(reqUrl.searchParams.get("product_handle") || "").trim();
-			if (!storeContext.storeId || (!productId && !productHandle)) {
-				sendJson(res, 400, { error: "store_id and product_id or product_handle are required", category_ids: [] });
-				return true;
-			}
-			try {
-				const cacheKey = `product-categories:${storeContext.storeId}:${productId}:${productHandle.toLowerCase()}`;
-				const { value: body, status: cacheStatus } = await storefrontCache.getOrLoad(
-					storeContext.storeId,
-					cacheKey,
-					async () => {
-						const widgetSession = await resolveSession(storeContext.storeId, storeContext.storeUrl);
-						if (!widgetSession) {
-							return { category_ids: [], category_handles: [], category_tokens: [] };
-						}
-						let refs = productId
-							? await getProductCategoryRefsById(widgetSession, nuvemshopApi, productId)
-							: { category_ids: [], category_handles: [], category_tokens: [] };
-						if (refs.category_tokens.length === 0 && productHandle) {
-							refs = await getProductCategoryRefsByHandle(
-								widgetSession,
-								nuvemshopApi,
-								productHandle,
-							);
-						}
-						return {
-							category_ids: refs.category_ids,
-							category_handles: refs.category_handles,
-							category_tokens: refs.category_tokens,
-						};
-					},
-				);
-				sendJson(res, 200, body, {
-					"Cache-Control": STOREFRONT_CACHE_CONTROL,
-					"X-Omafit-Cache": cacheStatus,
-				});
-			} catch (error) {
-				sendJson(res, 500, {
-					error: error.message || "product_categories_failed",
-					category_ids: [],
-				});
-			}
-			return true;
-		}
-
-		if (pathname === "/api/storefront/widget-config") {
-			const theme = reqUrl.searchParams.get("theme");
-			const storefront_sdk_enabled = resolveStorefrontSdkEnabledForStore(
-				theme,
-				storeContext.storeId,
-			);
-			if (!storeContext.storeId) {
-				sendJson(res, 200, {
-					config: null,
-					widgetUrl: getWidgetBaseUrl(req),
-					publicId: "",
-					storefront_sdk_enabled: false,
-					footwear_collection_handles: [],
-					size_charts_count: 0,
-					footwear_rows_count: 0,
-					footwear_rows_missing_handle: false,
-				});
-				return true;
-			}
-			const config = await getWidgetConfig(storeContext.storeId);
-			const charts = await getSizeCharts(storeContext.storeId);
-			const footwear_collection_handles = listFootwearCollectionHandles(charts);
-			const size_charts_count = Array.isArray(charts) ? charts.length : 0;
-			const footwear_rows_count = countFootwearSizeChartRows(charts);
-			const footwear_rows_missing_handle =
-				footwear_rows_count > 0 && footwear_collection_handles.length === 0;
-			const resolvedStoreUrl =
-				storeContext.storeUrl ||
-				normalizeStoreUrl(session?.store?.url || session?.store?.domain || "");
-			const shopRecord = await loadLegacyShopRecord(storeContext.storeId, resolvedStoreUrl).catch(
-				() => null,
-			);
-			const billingPlan = normalizePlanId(shopRecord?.plan || "ondemand");
-			const widgetKey = await findWidgetKeyByShopDomain(
-				getCanonicalShopKey(storeContext.storeId),
-			).catch(() => null);
-			const widgetActive = widgetKey?.is_active !== false;
-			const publicId = widgetActive
-				? await resolveWidgetPublicId(storeContext.storeId, resolvedStoreUrl)
-				: "";
-			const normalizedConfig = normalizeWidgetConfigForClient(config, billingPlan);
-			const excludedCollections = session
-				? await expandExcludedCategoryTokens(session, normalizedConfig.excluded_collections)
-				: normalizedConfig.excluded_collections;
-			const reengSettings = await getReengagementSettings(
-				getCanonicalShopKey(storeContext.storeId),
-			).catch(() => null);
-			const captureEmailEnabled = reengSettings?.captureEmailEnabled !== false;
-			const captureWhatsappEnabled = reengSettings?.captureWhatsappEnabled !== false;
-			sendJson(res, 200, {
-				config: {
-					...(config || {}),
-					...normalizedConfig,
-					excluded_collections: excludedCollections,
-					widget_enabled: widgetActive && config?.widget_enabled !== false,
-					tryon_layout: config?.tryon_layout || "default",
-					tryon_enabled: config?.tryon_enabled !== false,
-					font_mode: normalizeWidgetFontMode(config?.font_mode),
 					captureEmailEnabled,
 					captureWhatsappEnabled,
-					capture_email_enabled: captureEmailEnabled,
-					capture_whatsapp_enabled: captureWhatsappEnabled,
-				},
-				captureEmailEnabled,
-				captureWhatsappEnabled,
-				widgetUrl: getWidgetBaseUrl(req),
-				publicId,
-				storefront_sdk_enabled,
-				billing_plan: billingPlan,
-				stylist_mode_enabled: hasStylistConsultantAccess(billingPlan),
-				hero_layout_enabled: hasGrowthPlusPlan(billingPlan),
-				footwear_collection_handles,
-				size_charts_count,
-				footwear_rows_count,
-				footwear_rows_missing_handle,
-			};
+					widgetUrl: widgetBaseUrl,
+					publicId,
+					storefront_sdk_enabled,
+					billing_plan: billingPlan,
+					stylist_mode_enabled: hasStylistConsultantAccess(billingPlan),
+					hero_layout_enabled: hasGrowthPlusPlan(billingPlan),
+					footwear_collection_handles,
+					size_charts_count,
+					footwear_rows_count,
+					footwear_rows_missing_handle,
+				};
 			},
 		);
 		sendJson(res, 200, payload, {
@@ -5267,7 +5267,6 @@ async function handleApi(req, res, reqUrl) {
 				resolveUsdToBrlRate,
 				loadLegacyShopRecord,
 			});
-			if (result?.storeId) storefrontCache.invalidateStore(result.storeId);
 			sendJson(res, 200, { received: true, ...result });
 		} catch (error) {
 			sendJson(res, 500, {
@@ -5303,7 +5302,6 @@ async function handleApi(req, res, reqUrl) {
 		const payload = JSON.parse(rawBody.toString("utf8") || "{}");
 		const storeId = String(payload.store_id || "").trim();
 		if (payload.event === "app/uninstalled" && storeId) {
-			storefrontCache.invalidateStore(storeId);
 			const currentSession = getSession(storeId);
 			const shopKey = getCanonicalShopKey(storeId);
 			const storeUrl = normalizeStoreUrl(currentSession?.store?.url || "");
