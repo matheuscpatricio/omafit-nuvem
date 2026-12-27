@@ -3,11 +3,16 @@ import { ShoeARWidget } from "./ShoeARWidget";
 import { detectWidgetLanguage, type WidgetLanguage } from "./translations";
 import { OMAFIT_WIDGET_FONT_FALLBACK, sanitizeFontFamilyForCss } from "../shared/storeFont";
 import { isFootwearSizeChart } from "../shared/sizeChartFootwear";
+import { parseOptionalBooleanFlag } from "./footwearCaptureGate";
 
 type WidgetConfig = {
 	store_logo?: string | null;
 	primary_color?: string;
 	admin_locale?: string;
+	captureEmailEnabled?: boolean;
+	captureWhatsappEnabled?: boolean;
+	capture_email_enabled?: boolean;
+	capture_whatsapp_enabled?: boolean;
 };
 
 type SizeRow = {
@@ -148,6 +153,14 @@ export function FootwearWidgetPage() {
 	const [fontMode, setFontMode] = useState<"store" | "omafit">(
 		storeFontFamily === OMAFIT_DEFAULT_FONT_FAMILY ? "omafit" : "store",
 	);
+	const [captureEmailEnabled, setCaptureEmailEnabled] = useState<boolean | undefined>(() => {
+		const sp = new URLSearchParams(window.location.search);
+		return parseOptionalBooleanFlag(sp.get("captureEmailEnabled") ?? sp.get("capture_email_enabled"));
+	});
+	const [captureWhatsappEnabled, setCaptureWhatsappEnabled] = useState<boolean | undefined>(() => {
+		const sp = new URLSearchParams(window.location.search);
+		return parseOptionalBooleanFlag(sp.get("captureWhatsappEnabled") ?? sp.get("capture_whatsapp_enabled"));
+	});
 
 	useLayoutEffect(() => {
 		const trimmed = storeFontFamily.trim();
@@ -200,6 +213,18 @@ export function FootwearWidgetPage() {
 				if (configPayload?.publicId) {
 					setPublicId(String(configPayload.publicId));
 				}
+				const cfgEmail = parseOptionalBooleanFlag(
+					configPayload?.captureEmailEnabled ??
+						configPayload?.config?.captureEmailEnabled ??
+						configPayload?.config?.capture_email_enabled,
+				);
+				const cfgWhatsapp = parseOptionalBooleanFlag(
+					configPayload?.captureWhatsappEnabled ??
+						configPayload?.config?.captureWhatsappEnabled ??
+						configPayload?.config?.capture_whatsapp_enabled,
+				);
+				if (typeof cfgEmail === "boolean") setCaptureEmailEnabled(cfgEmail);
+				if (typeof cfgWhatsapp === "boolean") setCaptureWhatsappEnabled(cfgWhatsapp);
 				if (Array.isArray(chartPayload?.charts)) {
 					setCharts(chartPayload.charts as ApiChart[]);
 				}
@@ -212,10 +237,22 @@ export function FootwearWidgetPage() {
 
 	useEffect(() => {
 		const handleMessage = (event: MessageEvent) => {
-			if (event.data?.type !== "omafit-store-font") return;
-			if (fontMode === "omafit") return;
-			const next = sanitizeFontFamilyForCss(String(event.data.fontFamily || ""));
-			if (next) setStoreFontFamily(next);
+			if (event.data?.type === "omafit-store-font") {
+				if (fontMode === "omafit") return;
+				const next = sanitizeFontFamilyForCss(String(event.data.fontFamily || ""));
+				if (next) setStoreFontFamily(next);
+				return;
+			}
+			if (event.data?.type === "omafit-context" || event.data?.type === "omafit-config-update") {
+				const msgEmail = parseOptionalBooleanFlag(
+					event.data.captureEmailEnabled ?? event.data.capture_email_enabled,
+				);
+				const msgWhatsapp = parseOptionalBooleanFlag(
+					event.data.captureWhatsappEnabled ?? event.data.capture_whatsapp_enabled,
+				);
+				if (typeof msgEmail === "boolean") setCaptureEmailEnabled(msgEmail);
+				if (typeof msgWhatsapp === "boolean") setCaptureWhatsappEnabled(msgWhatsapp);
+			}
 		};
 		window.addEventListener("message", handleMessage);
 		return () => window.removeEventListener("message", handleMessage);
@@ -243,6 +280,8 @@ export function FootwearWidgetPage() {
 			collectionElasticity={selectedChart?.collection_elasticity}
 			publicId={publicId}
 			productDescription={params.productDescription}
+			captureEmailEnabled={captureEmailEnabled}
+			captureWhatsappEnabled={captureWhatsappEnabled}
 		/>
 	);
 }
