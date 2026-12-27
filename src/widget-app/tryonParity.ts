@@ -3,14 +3,45 @@ import type { PoseLandmark } from "./useMediaPipePose";
 
 export type CollectionType = "upper" | "lower" | "full" | "footwear";
 
+export const TRYON_CLIENT_IMAGE_MAX_DIMENSION = 1024;
+export const TRYON_CLIENT_IMAGE_QUALITY = 0.78;
+
+export function computeResizedDimensions(
+	naturalWidth: number,
+	naturalHeight: number,
+	maxDimension = TRYON_CLIENT_IMAGE_MAX_DIMENSION,
+): { width: number; height: number } {
+	const safeW = Math.max(1, Math.round(naturalWidth || 1));
+	const safeH = Math.max(1, Math.round(naturalHeight || 1));
+	const scale = Math.min(1, maxDimension / Math.max(safeW, safeH));
+	return {
+		width: Math.max(1, Math.round(safeW * scale)),
+		height: Math.max(1, Math.round(safeH * scale)),
+	};
+}
+
+export async function computeBlobSha256(blob: Blob): Promise<string | null> {
+	try {
+		const subtle = globalThis.crypto?.subtle;
+		if (!subtle) return null;
+		const buffer = await blob.arrayBuffer();
+		const digest = await subtle.digest("SHA-256", buffer);
+		return Array.from(new Uint8Array(digest))
+			.map((byte) => byte.toString(16).padStart(2, "0"))
+			.join("");
+	} catch {
+		return null;
+	}
+}
+
 export function getOptimizedRemoteTryOnImageUrl(rawUrl: string): string {
 	if (!rawUrl) return "";
 	try {
 		const url = new URL(rawUrl);
 		const ext = url.pathname.split(".").pop()?.toLowerCase();
 		if (ext && ["jpg", "jpeg", "png", "webp"].includes(ext)) {
-			url.searchParams.set("width", "1200");
-			url.searchParams.set("quality", "90");
+			url.searchParams.set("width", String(TRYON_CLIENT_IMAGE_MAX_DIMENSION));
+			url.searchParams.set("quality", String(Math.round(TRYON_CLIENT_IMAGE_QUALITY * 100)));
 		}
 		return url.toString();
 	} catch {
@@ -28,7 +59,11 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
 	});
 }
 
-function canvasToBlob(canvas: HTMLCanvasElement, type = "image/jpeg", quality = 0.92) {
+function canvasToBlob(
+	canvas: HTMLCanvasElement,
+	type = "image/jpeg",
+	quality = TRYON_CLIENT_IMAGE_QUALITY,
+) {
 	return new Promise<Blob>((resolve, reject) => {
 		canvas.toBlob((blob) => {
 			if (!blob) {
@@ -44,10 +79,11 @@ export async function optimizeTryOnImage(file: File) {
 	const sourceUrl = URL.createObjectURL(file);
 	try {
 		const image = await loadImageElement(sourceUrl);
-		const maxDimension = 1600;
-		const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
-		const width = Math.max(1, Math.round(image.naturalWidth * scale));
-		const height = Math.max(1, Math.round(image.naturalHeight * scale));
+		const { width, height } = computeResizedDimensions(
+			image.naturalWidth,
+			image.naturalHeight,
+			TRYON_CLIENT_IMAGE_MAX_DIMENSION,
+		);
 
 		const canvas = document.createElement("canvas");
 		canvas.width = width;
@@ -56,7 +92,13 @@ export async function optimizeTryOnImage(file: File) {
 		if (!context) throw new Error("Falha ao preparar canvas da foto");
 
 		context.drawImage(image, 0, 0, width, height);
-		const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
+		let blob: Blob;
+		try {
+			const webpBlob = await canvasToBlob(canvas, "image/webp", TRYON_CLIENT_IMAGE_QUALITY);
+			blob = webpBlob.type === "image/webp" ? webpBlob : await canvasToBlob(canvas, "image/jpeg", TRYON_CLIENT_IMAGE_QUALITY);
+		} catch {
+			blob = await canvasToBlob(canvas, "image/jpeg", TRYON_CLIENT_IMAGE_QUALITY);
+		}
 		const previewUrl = URL.createObjectURL(blob);
 
 		return { blob, previewUrl, width, height };
