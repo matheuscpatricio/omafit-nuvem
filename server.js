@@ -76,10 +76,12 @@ import {
 } from "./lib/whatsapp-pilot-access.js";
 import {
 	isStripeConfigured,
+	normalizeBillingInterval,
 	planRequiresStripeCheckout,
 } from "./lib/stripe-config.js";
 import {
 	buildStripeBillingSummary,
+	resolveStoreBillingInterval,
 	chargeStripeOverage,
 	createStripeCheckoutSession,
 	updateStripeSubscriptionPlan,
@@ -2799,7 +2801,7 @@ async function buildBillingDebugSnapshot(storeId, storeUrl = "") {
 	return snapshot;
 }
 
-async function saveBillingPlan(storeId, planId, storeUrl = "") {
+async function saveBillingPlan(storeId, planId, storeUrl = "", billingInterval = "monthly") {
 	const normalizedPlanId = normalizePlanId(planId || "ondemand");
 	const planDef = getPlanDefinition(normalizedPlanId);
 	const requestedStoreUrl = normalizeStoreUrl(storeUrl);
@@ -2841,6 +2843,7 @@ async function saveBillingPlan(storeId, planId, storeUrl = "") {
 					const updated = await updateStripeSubscriptionPlan({
 						storeId,
 						planId: normalizedPlanId,
+						billingInterval,
 						subscriptionId: storeRecord.stripe_subscription_id,
 						supabaseRequest,
 						upsertStoreRecord,
@@ -2863,6 +2866,7 @@ async function saveBillingPlan(storeId, planId, storeUrl = "") {
 				const { session: checkoutSession } = await createStripeCheckoutSession({
 					storeId,
 					planId: normalizedPlanId,
+					billingInterval,
 					storeUrl: requestedStoreUrl,
 					shopRecord: storeRecord,
 					email: String(storeInfo?.email || storeRecord?.email || ""),
@@ -2877,6 +2881,7 @@ async function saveBillingPlan(storeId, planId, storeUrl = "") {
 					checkoutUrl: checkoutSession.url,
 					sessionId: checkoutSession.id,
 					plan: normalizedPlanId,
+					billingInterval: normalizeBillingInterval(billingInterval) || "monthly",
 				};
 			}
 
@@ -3955,6 +3960,10 @@ async function handleApi(req, res, reqUrl) {
 			}
 		}
 		const adminContext = buildAdminContext(storeContext, session, storeRecord);
+		if (adminContext.billing?.stripe?.subscriptionId) {
+			adminContext.billing.stripe.billingInterval =
+				await resolveStoreBillingInterval(storeRecord);
+		}
 		adminContext.privacy = {
 			dataRequests: await loadPrivacyDataRequests(storeContext.storeId),
 		};
@@ -4970,6 +4979,13 @@ async function handleApi(req, res, reqUrl) {
 			return true;
 		}
 		const summary = await getBillingSummary(storeContext.storeId, storeContext.storeUrl);
+		if (summary?.stripe?.subscriptionId) {
+			const shopRecord = await loadLegacyShopRecord(
+				storeContext.storeId,
+				storeContext.storeUrl,
+			).catch(() => null);
+			summary.stripe.billingInterval = await resolveStoreBillingInterval(shopRecord);
+		}
 		sendJson(res, 200, summary);
 		return true;
 	}
@@ -4980,11 +4996,20 @@ async function handleApi(req, res, reqUrl) {
 			return true;
 		}
 		const payload = await readJsonBody(req);
+		const requestedInterval = payload.billingInterval ?? payload.interval ?? "monthly";
+		if (!normalizeBillingInterval(requestedInterval)) {
+			sendJson(res, 400, {
+				error: `Intervalo de cobranca invalido: ${String(requestedInterval)}. Use "monthly" ou "annual".`,
+				code: "invalid_billing_interval",
+			});
+			return true;
+		}
 		try {
 			const record = await saveBillingPlan(
 				storeContext.storeId,
 				payload.planId,
 				storeContext.storeUrl,
+				normalizeBillingInterval(requestedInterval),
 			);
 			if (record?.checkoutRequired && record?.checkoutUrl) {
 				sendJson(res, 200, {
@@ -4993,6 +5018,7 @@ async function handleApi(req, res, reqUrl) {
 					checkoutUrl: record.checkoutUrl,
 					sessionId: record.sessionId,
 					plan: record.plan,
+					billingInterval: record.billingInterval || "monthly",
 				});
 				return true;
 			}
@@ -5018,6 +5044,15 @@ async function handleApi(req, res, reqUrl) {
 				},
 			});
 		} catch (error) {
+			if (error?.statusCode === 400) {
+				sendJson(res, 400, {
+					error: error.message,
+					code: error.code || "billing_request_invalid",
+					planId: error.planId || null,
+					billingInterval: error.interval || null,
+				});
+				return true;
+			}
 			sendJson(res, 500, {
 				error: error.message || "Nao foi possivel atualizar o plano.",
 				debug:
@@ -5042,6 +5077,14 @@ async function handleApi(req, res, reqUrl) {
 		}
 		const payload = await readJsonBody(req);
 		const planId = normalizePlanId(payload.planId || "growth");
+		const requestedInterval = payload.billingInterval ?? payload.interval ?? "monthly";
+		if (!normalizeBillingInterval(requestedInterval)) {
+			sendJson(res, 400, {
+				error: `Intervalo de cobranca invalido: ${String(requestedInterval)}. Use "monthly" ou "annual".`,
+				code: "invalid_billing_interval",
+			});
+			return true;
+		}
 		try {
 			const storeRecord = await loadLegacyShopRecord(
 				storeContext.storeId,
@@ -5058,6 +5101,7 @@ async function handleApi(req, res, reqUrl) {
 			const { session: checkoutSession } = await createStripeCheckoutSession({
 				storeId: storeContext.storeId,
 				planId,
+				billingInterval: normalizeBillingInterval(requestedInterval),
 				storeUrl: storeContext.storeUrl,
 				shopRecord: storeRecord,
 				email: String(storeInfo?.email || storeRecord?.email || ""),
@@ -5072,7 +5116,10 @@ async function handleApi(req, res, reqUrl) {
 				sessionId: checkoutSession.id,
 			});
 		} catch (error) {
-			sendJson(res, 500, { error: error.message || "Nao foi possivel iniciar checkout." });
+			sendJson(res, error?.statusCode === 400 ? 400 : 500, {
+				error: error.message || "Nao foi possivel iniciar checkout.",
+				...(error?.code ? { code: error.code } : {}),
+			});
 		}
 		return true;
 	}
