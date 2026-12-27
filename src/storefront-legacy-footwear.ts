@@ -3,6 +3,7 @@ import { resolveCollectionHandleForStorefront, shouldUseFootwearWidget } from ".
 import { getLegacyStorefrontAppBaseUrl, OMAFIT_APP_BASE_URL_DEFAULT } from "./shared/omafitAppBaseUrl";
 import { isCategoryExcluded, mergeCategoryTokens } from "./shared/categoryExclusion";
 import { readStorefrontCategoryTokensFromDom } from "./shared/storefrontCategoryDom";
+import { isNubeSdkActiveOnPage, watchNubeSdkCoexistence } from "./shared/nubeSdkDetection";
 import {
 	allowNextProductFormSubmit,
 	claimStorefrontCartAdd,
@@ -304,7 +305,7 @@ function attachMessageBridge() {
 	guard.__omafitFootwearBridgeAttached = true;
 	window.addEventListener("message", (event) => {
 		if (event.data?.type !== "omafit-add-to-cart-request") return;
-		if (guard.__omafitSdkActive) return;
+		if (guard.__omafitSdkActive || isNubeSdkActiveOnPage()) return;
 		const requestId = String(event.data?.requestId || "").trim();
 		if (!claimStorefrontCartAdd(requestId)) return;
 		suppressProductFormSubmit();
@@ -743,6 +744,10 @@ function renderButtonWithRetries(
 	let attempt = 0;
 
 	const tryRender = () => {
+		if (isNubeSdkActiveOnPage()) {
+			document.getElementById(CTA_WRAPPER_ID)?.remove();
+			return;
+		}
 		attempt += 1;
 		const before = Boolean(document.getElementById(CTA_BUTTON_ID));
 		renderButton(
@@ -790,15 +795,23 @@ async function init() {
 	const appBaseUrl = getAppBaseUrl();
 	const { config, widgetUrl, publicId, footwearCollectionHandles, storefrontSdkEnabled } =
 		await loadConfig(appBaseUrl, store.id);
-	if (storefrontSdkEnabled || (window as Window & { __omafitSdkActive?: boolean }).__omafitSdkActive) {
+	if (isNubeSdkActiveOnPage()) {
 		document.getElementById(CTA_WRAPPER_ID)?.remove();
 		debugLog(
-			"legacy_footwear_init_skipped_sdk_enabled",
-			{ storeId: store.id, themeName: String(window.LS?.theme?.name || "").trim() || null },
+			"legacy_footwear_init_skipped_sdk_active",
+			{
+				storeId: store.id,
+				themeName: String(window.LS?.theme?.name || "").trim() || null,
+				apiStorefrontSdkEnabled: storefrontSdkEnabled,
+			},
 			"F0",
 		);
 		return;
 	}
+	watchNubeSdkCoexistence(() => {
+		document.getElementById(CTA_WRAPPER_ID)?.remove();
+		debugLog("legacy_footwear_unmounted_nubesdk_detected", { storeId: store.id }, "F0");
+	});
 	let apiCategoryTokens: string[] = [];
 	try {
 		const params = new URLSearchParams({ store_id: store.id });
