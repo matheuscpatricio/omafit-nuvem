@@ -12,6 +12,7 @@ import { getOrCreateShopperDeviceId } from "./shared/shopperDeviceId";
 import { getLegacyStorefrontAppBaseUrl } from "./shared/omafitAppBaseUrl";
 import { isCategoryExcluded, mergeCategoryTokens } from "./shared/categoryExclusion";
 import { readStorefrontCategoryTokensFromDom } from "./shared/storefrontCategoryDom";
+import { isNubeSdkActiveOnPage, watchNubeSdkCoexistence } from "./shared/nubeSdkDetection";
 import {
 	allowNextProductFormSubmit,
 	claimStorefrontCartAdd,
@@ -754,7 +755,7 @@ function attachMessageBridge() {
 
 	window.addEventListener("message", (event) => {
 		if (event.data?.type !== "omafit-add-to-cart-request") return;
-		if (guard.__omafitSdkActive) return;
+		if (guard.__omafitSdkActive || isNubeSdkActiveOnPage()) return;
 		const requestId = String(event.data?.requestId || "").trim();
 		if (!claimStorefrontCartAdd(requestId)) return;
 		suppressProductFormSubmit();
@@ -1061,6 +1062,11 @@ function rememberLegacyRenderSnapshot(
 }
 
 function remountLegacyCtaFromSnapshot(reason: string) {
+	if (isNubeSdkActiveOnPage()) {
+		lastLegacyRenderSnapshot = null;
+		removeLegacyCtaIfPresent();
+		return false;
+	}
 	const snapshot = lastLegacyRenderSnapshot;
 	if (!snapshot) return false;
 	const product = getProductContext();
@@ -1086,6 +1092,11 @@ function remountLegacyCtaFromSnapshot(reason: string) {
 }
 
 function scheduleLegacyRemount(reason: string) {
+	if (isNubeSdkActiveOnPage()) {
+		lastLegacyRenderSnapshot = null;
+		removeLegacyCtaIfPresent();
+		return;
+	}
 	if (!lastLegacyRenderSnapshot) return;
 	if (legacyRemountTimer != null) {
 		window.clearTimeout(legacyRemountTimer);
@@ -1101,6 +1112,12 @@ function startLegacyCtaPersistence() {
 	if (legacyPersistenceStarted) return;
 	legacyPersistenceStarted = true;
 
+	watchNubeSdkCoexistence(() => {
+		lastLegacyRenderSnapshot = null;
+		removeLegacyCtaIfPresent();
+		debugLog("legacy_cta_unmounted_nubesdk_detected", {}, "L0");
+	});
+
 	const root =
 		document.querySelector(".js-product-container") ||
 		document.querySelector(".js-product-form") ||
@@ -1109,6 +1126,11 @@ function startLegacyCtaPersistence() {
 
 	if (typeof MutationObserver !== "undefined" && root) {
 		const observer = new MutationObserver(() => {
+			if (isNubeSdkActiveOnPage()) {
+				lastLegacyRenderSnapshot = null;
+				removeLegacyCtaIfPresent();
+				return;
+			}
 			if (!getProductContext() || !lastLegacyRenderSnapshot) return;
 			if (!isLegacyCtaReady()) {
 				scheduleLegacyRemount("dom_mutation");
@@ -1118,6 +1140,11 @@ function startLegacyCtaPersistence() {
 	}
 
 	window.setInterval(() => {
+		if (isNubeSdkActiveOnPage()) {
+			lastLegacyRenderSnapshot = null;
+			removeLegacyCtaIfPresent();
+			return;
+		}
 		if (!getProductContext() || !lastLegacyRenderSnapshot) return;
 		if (!isLegacyCtaReady()) {
 			scheduleLegacyRemount("interval_check");
@@ -1574,12 +1601,16 @@ async function init() {
 		stylistModeEnabled,
 		storefrontSdkEnabled,
 	} = await loadConfig(appBaseUrl, store.id);
-	if (storefrontSdkEnabled || (window as Window & { __omafitSdkActive?: boolean }).__omafitSdkActive) {
+	if (isNubeSdkActiveOnPage()) {
 		lastLegacyRenderSnapshot = null;
 		removeLegacyCtaIfPresent();
 		debugLog(
-			"legacy_init_skipped_sdk_enabled",
-			{ storeId: store.id, themeName: String(window.LS?.theme?.name || "").trim() || null },
+			"legacy_init_skipped_sdk_active",
+			{
+				storeId: store.id,
+				themeName: String(window.LS?.theme?.name || "").trim() || null,
+				apiStorefrontSdkEnabled: storefrontSdkEnabled,
+			},
 			"L0",
 		);
 		return;
@@ -1663,7 +1694,7 @@ function enqueueLegacyInit(attempt = 0) {
 	legacyInitChain = legacyInitChain
 		.then(async () => {
 			await init();
-			if (getProductContext() && !isLegacyCtaReady() && attempt < 24) {
+			if (!isNubeSdkActiveOnPage() && getProductContext() && !isLegacyCtaReady() && attempt < 24) {
 				await new Promise<void>((resolve) => {
 					window.setTimeout(resolve, 250);
 				});
