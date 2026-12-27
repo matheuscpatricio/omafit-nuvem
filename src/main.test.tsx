@@ -197,4 +197,108 @@ describe("App", () => {
 		expect(configUrl).toContain("theme=morelia");
 		expect(configUrl).toContain("/api/storefront/widget-config");
 	});
+
+	it("adds strictly 1 unit and ignores duplicate/burst add-to-cart messages", async () => {
+		vi.stubGlobal("window", {
+			LS: { theme: { name: "morelia" } },
+		});
+		vi.stubGlobal("self", { __APP_DATA__: { id: "omafit-test" } });
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => ({
+				config: {
+					link_text: "Ver meu tamanho ideal",
+					widget_enabled: true,
+					excluded_collections: [],
+				},
+				widgetUrl: "https://omafit-nuvem-production.up.railway.app/widget.html",
+				storefront_sdk_enabled: true,
+			}),
+		});
+		const { mockNube, triggerPageLoaded } = createMockNube(fetchMock);
+
+		await triggerPageLoaded();
+		await vi.waitFor(() => {
+			expect(mockNube.render).toHaveBeenCalled();
+		});
+
+		const ctaRenderCall = (
+			mockNube.render as ReturnType<typeof vi.fn>
+		).mock.calls.find((call) => call[0] === "after_product_detail_add_to_cart");
+		expect(ctaRenderCall).toBeDefined();
+		const ctaElement = ctaRenderCall?.[1] as {
+			onClick?: () => void;
+			props?: { onClick?: () => void };
+		};
+		const onOpen = ctaElement?.props?.onClick || ctaElement?.onClick;
+		expect(typeof onOpen).toBe("function");
+		onOpen?.();
+
+		const modalRenderCall = (
+			mockNube.render as ReturnType<typeof vi.fn>
+		).mock.calls.find((call) => call[0] === "modal_content");
+		expect(modalRenderCall).toBeDefined();
+		const modalChildren =
+			(
+				modalRenderCall?.[1] as {
+					children?: Array<{
+						type?: string;
+						onMessage?: (e: unknown) => void;
+						props?: { onMessage?: (e: unknown) => void };
+					}>;
+				}
+			)?.children || [];
+		const iframeNode = modalChildren.find(
+			(child) => child && (child.onMessage || child.props?.onMessage),
+		);
+		const onMessage = iframeNode?.onMessage || iframeNode?.props?.onMessage;
+		expect(typeof onMessage).toBe("function");
+
+		// First add-to-cart request
+		onMessage?.({
+			value: {
+				type: "omafit-add-to-cart-request",
+				requestId: "cart_req_1",
+				quantity: 1,
+				selection: { recommended_size: "M" },
+			},
+		});
+		// Duplicate same requestId
+		onMessage?.({
+			value: {
+				type: "omafit-add-to-cart-request",
+				requestId: "cart_req_1",
+				quantity: 1,
+				selection: { recommended_size: "M" },
+			},
+		});
+		// Rapid double-click with different requestId while in-flight
+		onMessage?.({
+			value: {
+				type: "omafit-add-to-cart-request",
+				requestId: "cart_req_2",
+				quantity: 1,
+				selection: { recommended_size: "M" },
+			},
+		});
+
+		expect(mockNube.send).toHaveBeenCalledTimes(1);
+		const sendCall = (mockNube.send as ReturnType<typeof vi.fn>).mock.calls[0];
+		expect(sendCall?.[0]).toBe("cart:add");
+		const cartUpdate = (
+			sendCall?.[1] as () => {
+				cart: {
+					items: Array<{
+						quantity: number;
+						variant_id: number;
+						product_id: number;
+					}>;
+				};
+			}
+		)();
+		expect(cartUpdate.cart.items).toHaveLength(1);
+		expect(cartUpdate.cart.items[0]?.quantity).toBe(1);
+		expect(cartUpdate.cart.items[0]?.product_id).toBe(99);
+		expect(cartUpdate.cart.items[0]?.variant_id).toBe(456);
+	});
 });

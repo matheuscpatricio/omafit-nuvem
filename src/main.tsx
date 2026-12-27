@@ -25,6 +25,7 @@ import {
 	installStorefrontCartGuards,
 	markStorefrontSdkActive,
 	registerStorefrontSdkCartAdd,
+	releaseStorefrontCartAdd,
 } from "./shared/storefrontCartGuard";
 import {
 	removeLegacyStorefrontCta,
@@ -37,7 +38,20 @@ type IframeMessageEvent = {
 
 let activeIframe: ReturnType<typeof Iframe> | null = null;
 let pendingCartReply: ((ok: boolean, message: string) => void) | null = null;
+let pendingCartTimer: ReturnType<typeof setTimeout> | null = null;
+let lastCartAddStartedAt = 0;
 const performedCartRequestIds = new Set<string>();
+const CART_ADD_BURST_GUARD_MS = 1500;
+const CART_ADD_TIMEOUT_MS = 8000;
+
+function clearPendingCartState() {
+	pendingCartReply = null;
+	if (pendingCartTimer !== null) {
+		clearTimeout(pendingCartTimer);
+		pendingCartTimer = null;
+	}
+	releaseStorefrontCartAdd();
+}
 
 function replyToIframe(nube: NubeSDK, ok: boolean, message: string) {
 	if (!activeIframe) return;
@@ -53,15 +67,20 @@ function performStorefrontCartAdd(
 	payload: Record<string, unknown>,
 ) {
 	if (payload.type !== "omafit-add-to-cart-request") return;
+	const now = Date.now();
 	const requestId = String(payload.requestId || "").trim();
 	if (requestId) {
 		if (performedCartRequestIds.has(requestId)) return;
-		performedCartRequestIds.add(requestId);
 	}
 	if (pendingCartReply) return;
+	if (now - lastCartAddStartedAt < CART_ADD_BURST_GUARD_MS) return;
+
+	if (requestId) performedCartRequestIds.add(requestId);
+	lastCartAddStartedAt = now;
 
 	const product = getCurrentProduct(nube);
 	if (!product?.id) {
+		clearPendingCartState();
 		replyToIframe(nube, false, "Produto indisponivel nesta pagina.");
 		return;
 	}
@@ -75,6 +94,7 @@ function performStorefrontCartAdd(
 		product.variants?.[0] ||
 		null;
 	if (!variant?.id) {
+		clearPendingCartState();
 		replyToIframe(
 			nube,
 			false,
@@ -84,6 +104,10 @@ function performStorefrontCartAdd(
 	}
 
 	pendingCartReply = (ok, message) => replyToIframe(nube, ok, message);
+	pendingCartTimer = setTimeout(() => {
+		clearPendingCartState();
+	}, CART_ADD_TIMEOUT_MS);
+
 	nube.send("cart:add", () => ({
 		cart: {
 			items: [
@@ -365,7 +389,7 @@ export function App(nube: NubeSDK) {
 	nube.on("cart:add:success", () => {
 		if (!pendingCartReply) return;
 		const reply = pendingCartReply;
-		pendingCartReply = null;
+		clearPendingCartState();
 		reply(
 			true,
 			"Produto adicionado ao carrinho com o tamanho recomendado pelo Omafit.",
@@ -375,7 +399,7 @@ export function App(nube: NubeSDK) {
 	nube.on("cart:add:fail", () => {
 		if (!pendingCartReply) return;
 		const reply = pendingCartReply;
-		pendingCartReply = null;
+		clearPendingCartState();
 		reply(false, "Nao foi possivel adicionar o produto ao carrinho.");
 	});
 

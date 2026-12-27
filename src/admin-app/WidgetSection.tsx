@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import {
 	Badge,
 	BlockStack,
@@ -15,7 +14,9 @@ import {
 	Text,
 	TextField,
 } from "@shopify/polaris";
+import { useEffect, useRef } from "react";
 import { hasGrowthPlusPlan } from "../../lib/billing-growth-plus.js";
+import { normalizeCategoryToken } from "../shared/categoryExclusion";
 import type { OmafitCollection, OmafitWidgetConfig } from "../shared/models";
 import { useI18n } from "./i18n";
 
@@ -55,17 +56,22 @@ export function WidgetSection({
 	const previewText = config.link_text || t("widget.defaultLinkText");
 
 	useEffect(() => {
-		if (typeof document === "undefined" || config.font_mode !== "omafit") return;
+		if (typeof document === "undefined" || config.font_mode !== "omafit")
+			return;
 		const linkId = "omafit-admin-preview-font-plus-jakarta-sans";
 		if (document.getElementById(linkId)) return;
 		const linkEl = document.createElement("link");
 		linkEl.id = linkId;
 		linkEl.rel = "stylesheet";
-		linkEl.href = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap";
+		linkEl.href =
+			"https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap";
 		document.head.appendChild(linkEl);
 	}, [config.font_mode]);
 
-	const previewFontFamily = config.font_mode === "omafit" ? "'Plus Jakarta Sans', sans-serif" : "inherit";
+	const previewFontFamily =
+		config.font_mode === "omafit"
+			? "'Plus Jakarta Sans', sans-serif"
+			: "inherit";
 	const previewColor = config.primary_color || "#810707";
 	const isButton = config.cta_type === "button";
 
@@ -110,7 +116,9 @@ export function WidgetSection({
 									onChange={(checked) =>
 										onChange({
 											...config,
-											embed_position: checked ? "below_buy_buttons" : "above_buy_buttons",
+											embed_position: checked
+												? "below_buy_buttons"
+												: "above_buy_buttons",
 										})
 									}
 								/>
@@ -120,7 +128,9 @@ export function WidgetSection({
 									onChange={(checked) =>
 										onChange({
 											...config,
-											embed_position: checked ? "above_buy_buttons" : "below_buy_buttons",
+											embed_position: checked
+												? "above_buy_buttons"
+												: "below_buy_buttons",
 										})
 									}
 								/>
@@ -138,12 +148,22 @@ export function WidgetSection({
 								<Checkbox
 									label={t("widget.ctaTypeLink")}
 									checked={config.cta_type !== "button"}
-									onChange={(checked) => onChange({ ...config, cta_type: checked ? "link" : "button" })}
+									onChange={(checked) =>
+										onChange({
+											...config,
+											cta_type: checked ? "link" : "button",
+										})
+									}
 								/>
 								<Checkbox
 									label={t("widget.ctaTypeButton")}
 									checked={config.cta_type === "button"}
-									onChange={(checked) => onChange({ ...config, cta_type: checked ? "button" : "link" })}
+									onChange={(checked) =>
+										onChange({
+											...config,
+											cta_type: checked ? "button" : "link",
+										})
+									}
 								/>
 								{isButton ? (
 									<RangeSlider
@@ -201,17 +221,24 @@ export function WidgetSection({
 								</Text>
 								<RadioButton
 									label={t("widget.tryonLayoutDefault")}
-									checked={config.tryon_layout !== "sidebar" && config.tryon_layout !== "hero"}
+									checked={
+										config.tryon_layout !== "sidebar" &&
+										config.tryon_layout !== "hero"
+									}
 									id="tryon-layout-default"
 									name="tryon_layout"
-									onChange={() => onChange({ ...config, tryon_layout: "default" })}
+									onChange={() =>
+										onChange({ ...config, tryon_layout: "default" })
+									}
 								/>
 								<RadioButton
 									label={t("widget.tryonLayoutSidebar")}
 									checked={config.tryon_layout === "sidebar"}
 									id="tryon-layout-sidebar"
 									name="tryon_layout"
-									onChange={() => onChange({ ...config, tryon_layout: "sidebar" })}
+									onChange={() =>
+										onChange({ ...config, tryon_layout: "sidebar" })
+									}
 								/>
 								<InlineStack gap="200" blockAlign="center" wrap>
 									<RadioButton
@@ -221,7 +248,8 @@ export function WidgetSection({
 										id="tryon-layout-hero"
 										name="tryon_layout"
 										onChange={() => {
-											if (hasHeroLayoutAccess) onChange({ ...config, tryon_layout: "hero" });
+											if (hasHeroLayoutAccess)
+												onChange({ ...config, tryon_layout: "hero" });
 										}}
 									/>
 									<Badge tone={hasHeroLayoutAccess ? "success" : "attention"}>
@@ -262,7 +290,10 @@ export function WidgetSection({
 													<Button
 														tone="critical"
 														onClick={() =>
-															onChange({ ...config, tryon_layout_background_image: "" })
+															onChange({
+																...config,
+																tryon_layout_background_image: "",
+															})
 														}
 													>
 														{t("widget.removeHeroBackground")}
@@ -275,7 +306,9 @@ export function WidgetSection({
 													onClick={() => heroFileRef.current?.click()}
 													loading={heroUploading}
 												>
-													{heroUploading ? t("common.loading") : t("widget.uploadHeroBackground")}
+													{heroUploading
+														? t("common.loading")
+														: t("widget.uploadHeroBackground")}
 												</Button>
 											</div>
 										)}
@@ -294,13 +327,21 @@ export function WidgetSection({
 								) : null}
 							</BlockStack>
 
-							<Box background="bg-surface-secondary" padding="300" borderRadius="200">
+							<Box
+								background="bg-surface-secondary"
+								padding="300"
+								borderRadius="200"
+							>
 								<BlockStack gap="150">
 									<InlineStack gap="200" blockAlign="center" wrap>
 										<Text as="span" variant="bodyMd" fontWeight="semibold">
 											{t("widget.stylistConsultantLabel")}
 										</Text>
-										<Badge tone={hasStylistConsultantAccess ? "success" : "attention"}>
+										<Badge
+											tone={
+												hasStylistConsultantAccess ? "success" : "attention"
+											}
+										>
 											{t("widget.stylistConsultantPlanBadge")}
 										</Badge>
 									</InlineStack>
@@ -340,7 +381,10 @@ export function WidgetSection({
 											}}
 										/>
 									) : null}
-									<Button onClick={() => logoFileRef.current?.click()} loading={logoUploading}>
+									<Button
+										onClick={() => logoFileRef.current?.click()}
+										loading={logoUploading}
+									>
 										{logoUploading ? t("common.loading") : t("widget.logoUrl")}
 									</Button>
 									{config.store_logo ? (
@@ -376,7 +420,9 @@ export function WidgetSection({
 									<input
 										type="color"
 										value={previewColor}
-										onChange={(event) => onChange({ ...config, primary_color: event.target.value })}
+										onChange={(event) =>
+											onChange({ ...config, primary_color: event.target.value })
+										}
 										style={{
 											width: 44,
 											height: 36,
@@ -391,7 +437,9 @@ export function WidgetSection({
 											label={t("widget.primaryColor")}
 											labelHidden
 											value={config.primary_color}
-											onChange={(value) => onChange({ ...config, primary_color: value })}
+											onChange={(value) =>
+												onChange({ ...config, primary_color: value })
+											}
 											autoComplete="off"
 										/>
 									</div>
@@ -403,7 +451,9 @@ export function WidgetSection({
 							<Checkbox
 								label={t("widget.enable")}
 								checked={config.widget_enabled}
-								onChange={(checked) => onChange({ ...config, widget_enabled: checked })}
+								onChange={(checked) =>
+									onChange({ ...config, widget_enabled: checked })
+								}
 							/>
 
 							<Divider />
@@ -421,8 +471,11 @@ export function WidgetSection({
 										const handle = String(collection.handle || "").trim();
 										const title = String(collection.title || "").trim();
 										const savedTokens = [id, handle, title].filter(Boolean);
-										const active = savedTokens.some((token) =>
-											config.excluded_collections.includes(token),
+										const normalizedSaved = new Set(
+											savedTokens.map((token) => normalizeCategoryToken(token)),
+										);
+										const active = config.excluded_collections.some((item) =>
+											normalizedSaved.has(normalizeCategoryToken(item)),
 										);
 										return (
 											<Button
@@ -433,9 +486,15 @@ export function WidgetSection({
 												onClick={() => {
 													const nextTokens = active
 														? config.excluded_collections.filter(
-																(item) => !savedTokens.includes(item),
+																(item) =>
+																	!normalizedSaved.has(
+																		normalizeCategoryToken(item),
+																	),
 															)
-														: [...config.excluded_collections, ...savedTokens].filter(
+														: [
+																...config.excluded_collections,
+																...savedTokens,
+															].filter(
 																(item, index, list) =>
 																	Boolean(item) && list.indexOf(item) === index,
 															);
@@ -453,7 +512,11 @@ export function WidgetSection({
 							</BlockStack>
 
 							<InlineStack align="end">
-								<Button variant="primary" onClick={() => void onSave()} loading={busy}>
+								<Button
+									variant="primary"
+									onClick={() => void onSave()}
+									loading={busy}
+								>
 									{busy ? t("common.loading") : t("common.save")}
 								</Button>
 							</InlineStack>

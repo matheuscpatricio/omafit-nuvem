@@ -344,6 +344,7 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 	const interactionCountRef = useRef(0);
 	const [isAnalyzing, setIsAnalyzing] = useState(false);
 	const [isAddingToCart, setIsAddingToCart] = useState(false);
+	const addToCartInFlightRef = useRef(false);
 	const [addToCartFeedback, setAddToCartFeedback] = useState("");
 	const [error, setError] = useState("");
 	const fileInputRef = useRef<HTMLInputElement>(null);
@@ -508,6 +509,7 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 	useEffect(() => {
 		const handleMessage = (event: MessageEvent) => {
 			if (event.data?.type !== "omafit-add-to-cart-result") return;
+			addToCartInFlightRef.current = false;
 			setIsAddingToCart(false);
 			setAddToCartFeedback(
 				event.data?.ok
@@ -785,7 +787,8 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 	}
 
 	function handleAddToCart() {
-		if (isAddingToCart) return;
+		if (addToCartInFlightRef.current || isAddingToCart) return;
+		addToCartInFlightRef.current = true;
 		setIsAddingToCart(true);
 		setAddToCartFeedback("");
 		window.parent.postMessage(
@@ -820,6 +823,7 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 			"*",
 		);
 		window.setTimeout(() => {
+			addToCartInFlightRef.current = false;
 			setIsAddingToCart((current) => {
 				if (!current) return current;
 				setAddToCartFeedback(t("addToCartError"));

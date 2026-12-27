@@ -138,18 +138,45 @@ export function getCurrentProduct(nube: NubeSDK): ProductDetails | null {
 	return page.data.product;
 }
 
+export function extractProductHandleFromUrl(url: string): string {
+	const raw = String(url || "").trim();
+	if (!raw) return "";
+	try {
+		const pathname = new URL(raw, "https://store.local").pathname;
+		const match = pathname.match(
+			/\/(?:produtos|productos|products)\/([^/?#]+)/i,
+		);
+		if (!match?.[1]) return "";
+		return decodeURIComponent(match[1]).trim();
+	} catch {
+		return "";
+	}
+}
+
 export function getProductHandle(
 	nube: NubeSDK,
 	product: ProductDetails,
 ): string {
-	const language = nube.getState().store.language;
-	return (
+	const state = nube.getState();
+	const language = state.store.language;
+	const rawHandle = product.handle as unknown;
+	if (typeof rawHandle === "string" && rawHandle.trim()) {
+		return rawHandle.trim();
+	}
+	const fromProduct =
 		product.handle?.[language] ||
 		product.handle?.pt ||
 		product.handle?.es ||
 		product.handle?.en ||
-		""
-	);
+		(rawHandle && typeof rawHandle === "object"
+			? Object.values(rawHandle as Record<string, unknown>).find(
+					(value): value is string =>
+						typeof value === "string" && value.trim().length > 0,
+				)
+			: "") ||
+		"";
+	if (fromProduct) return fromProduct.trim();
+	return extractProductHandleFromUrl(resolveStorefrontPageUrl(nube));
 }
 
 export { isCategoryExcluded };
@@ -168,22 +195,33 @@ export function getProductCategoryTokens(
 export function buildStorefrontProductCategoriesEndpoint(
 	storeId: number,
 	productHandle: string,
+	productId?: number | string | null,
 ): string {
 	const params = new URLSearchParams({
 		store_id: String(storeId),
-		product_handle: productHandle,
 	});
+	const normalizedId = String(productId ?? "").trim();
+	const normalizedHandle = String(productHandle || "").trim();
+	if (normalizedId) params.set("product_id", normalizedId);
+	if (normalizedHandle) params.set("product_handle", normalizedHandle);
 	return `${getOmafitAppBaseUrl()}/api/storefront/product-categories?${params.toString()}`;
 }
 
 export async function fetchProductCategoryTokens(
 	storeId: number,
 	productHandle: string,
+	productId?: number | string | null,
 ): Promise<string[]> {
-	if (!storeId || !productHandle) return [];
+	const normalizedId = String(productId ?? "").trim();
+	const normalizedHandle = String(productHandle || "").trim();
+	if (!storeId || (!normalizedId && !normalizedHandle)) return [];
 	try {
 		const response = await fetch(
-			buildStorefrontProductCategoriesEndpoint(storeId, productHandle),
+			buildStorefrontProductCategoriesEndpoint(
+				storeId,
+				normalizedHandle,
+				normalizedId,
+			),
 		);
 		if (!response.ok) return [];
 		const data = (await response.json()) as {
@@ -214,7 +252,7 @@ export async function shouldHideProductForConfig(
 	const tokens = mergeCategoryTokens(
 		getProductCategoryTokens(product),
 		readStorefrontCategoryTokensFromDom(),
-		await fetchProductCategoryTokens(storeId, productHandle),
+		await fetchProductCategoryTokens(storeId, productHandle, product.id),
 	);
 	return isCategoryExcluded(tokens, config.excluded_collections);
 }
@@ -373,7 +411,10 @@ export function buildWidgetUrl(
 		config.tryon_layout === "hero" || config.tryon_layout === "sidebar"
 			? config.tryon_layout
 			: "default";
-	const storeFont = resolveStorefrontWidgetFont(config.font_mode, config.font_family);
+	const storeFont = resolveStorefrontWidgetFont(
+		config.font_mode,
+		config.font_family,
+	);
 	const shopDomain = `nuvemshop/${state.store.id}`;
 	const storeName = String(state.store.name || state.store.domain || "Omafit");
 	const shopperDeviceId = getOrCreateShopperDeviceId();

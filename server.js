@@ -22,7 +22,7 @@ import {
 	optimizeWidgetUploadImage,
 	WIDGET_UPLOAD_CACHE_CONTROL,
 } from "./lib/widget-image-optimizer.js";
-import { listStoreProducts, getProductByHandle, getProductCategoryRefsByHandle } from "./lib/nuvemshop-products.js";
+import { listStoreProducts, getProductByHandle, getProductCategoryRefsByHandle, getProductCategoryRefsById } from "./lib/nuvemshop-products.js";
 import { expandExcludedCategorySet } from "./lib/category-exclusion.js";
 import {
 	getPlanCatalogForStore,
@@ -4662,22 +4662,29 @@ async function handleApi(req, res, reqUrl) {
 	}
 
 	if (pathname === "/api/storefront/product-categories") {
+		res.setHeader("Cache-Control", "no-store, max-age=0");
+		const productId = String(reqUrl.searchParams.get("product_id") || "").trim();
 		const productHandle = String(reqUrl.searchParams.get("product_handle") || "").trim();
-		if (!storeContext.storeId || !productHandle) {
-			sendJson(res, 400, { error: "store_id and product_handle are required", category_ids: [] });
+		if (!storeContext.storeId || (!productId && !productHandle)) {
+			sendJson(res, 400, { error: "store_id and product_id or product_handle are required", category_ids: [] });
 			return true;
 		}
 		try {
 			const widgetSession = await resolveSession(storeContext.storeId, storeContext.storeUrl);
 			if (!widgetSession) {
-				sendJson(res, 200, { category_ids: [] });
+				sendJson(res, 200, { category_ids: [], category_handles: [], category_tokens: [] });
 				return true;
 			}
-			const refs = await getProductCategoryRefsByHandle(
-				widgetSession,
-				nuvemshopApi,
-				productHandle,
-			);
+			let refs = productId
+				? await getProductCategoryRefsById(widgetSession, nuvemshopApi, productId)
+				: { category_ids: [], category_handles: [], category_tokens: [] };
+			if (refs.category_tokens.length === 0 && productHandle) {
+				refs = await getProductCategoryRefsByHandle(
+					widgetSession,
+					nuvemshopApi,
+					productHandle,
+				);
+			}
 			sendJson(res, 200, {
 				category_ids: refs.category_ids,
 				category_handles: refs.category_handles,
@@ -4693,6 +4700,7 @@ async function handleApi(req, res, reqUrl) {
 	}
 
 	if (pathname === "/api/storefront/widget-config") {
+		res.setHeader("Cache-Control", "no-store, max-age=0");
 		const theme = reqUrl.searchParams.get("theme");
 		const storefront_sdk_enabled = resolveStorefrontSdkEnabledForStore(
 			theme,
