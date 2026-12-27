@@ -1,3 +1,4 @@
+import { computeBlobSha256 } from './tryonParity';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight, ArrowLeft, Plus, Loader2 } from 'lucide-react';
@@ -3729,6 +3730,7 @@ const handleSubmit = async (
     setProcessingMessage(t('creatingTryOn'));
     const optimizedGarmentImageUrl = getOptimizedRemoteTryOnImageUrl(resolvedGarmentImageUrlRaw);
     const tryonStoreId = resolveTryonStoreId(effectiveShopDomain);
+    const modelImageHash = await computeBlobSha256(optimizedImage.blob);
     const payload = {
       shop_domain: effectiveShopDomain,
       store_id: tryonStoreId || undefined,
@@ -3736,6 +3738,7 @@ const handleSubmit = async (
       // upper/lower/full (do nosso UI) deve virar tops/bottoms/one-pieces no backend.
       collection_type: resolvedCollectionType,
       model_image: uploadedModelImageUrl || '',
+      ...(modelImageHash ? { model_image_hash: modelImageHash } : {}),
       garment_image: optimizedGarmentImageUrl,
       product_name: resolvedProductName,
       product_id: resolvedProductId,
@@ -3794,6 +3797,9 @@ const handleSubmit = async (
     } else {
       const formData = new FormData();
       formData.append('model_image_file', optimizedImage.blob, modelFile.name || 'tryon-model.jpg');
+      if (modelImageHash) {
+        formData.append('model_image_hash', modelImageHash);
+      }
       formData.append('shop_domain', payload.shop_domain);
       if (tryonStoreId) formData.append('store_id', tryonStoreId);
       formData.append('collection_type', String(payload.collection_type || 'upper'));
