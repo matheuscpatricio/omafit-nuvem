@@ -4052,7 +4052,7 @@ async function handleApi(req, res, reqUrl) {
 		}
 		try {
 			const allProducts = await listStoreProducts(session, nuvemshopApi);
-			const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
+			const q = String(reqUrl.searchParams.get("q") || "").trim().toLowerCase();
 			const products = q
 				? allProducts.filter(
 						(p) =>
@@ -4289,11 +4289,11 @@ async function handleApi(req, res, reqUrl) {
 				return true;
 			}
 		} else {
-			const handlesParam = String(url.searchParams.get("collection_handles") || "").trim();
+			const handlesParam = String(reqUrl.searchParams.get("collection_handles") || "").trim();
 			payload = {
 				collection_handles: handlesParam ? handlesParam.split(",").map((s) => s.trim()).filter(Boolean) : [],
-				limit: url.searchParams.get("limit") || undefined,
-				q: url.searchParams.get("q") || url.searchParams.get("query") || "",
+				limit: reqUrl.searchParams.get("limit") || undefined,
+				q: reqUrl.searchParams.get("q") || reqUrl.searchParams.get("query") || "",
 			};
 		}
 
@@ -4444,8 +4444,8 @@ async function handleApi(req, res, reqUrl) {
 		}
 		try {
 			if (method === "GET" && (pathname === "/api/reengagement" || pathname === "/api/reengagement/state")) {
-				const periodDays = url.searchParams.get("period") || "30";
-				const statusFilter = url.searchParams.get("status") || "all";
+				const periodDays = reqUrl.searchParams.get("period") || "30";
+				const statusFilter = reqUrl.searchParams.get("status") || "all";
 				const state = await getReengagementAdminState(storeKey, {
 					periodDays: periodDays === "all" ? "all" : Number(periodDays) || 30,
 					status: statusFilter,
