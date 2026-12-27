@@ -1,4 +1,4 @@
-﻿import { normalizeWidgetFontMode, resolveStorefrontWidgetFont } from "./shared/storeFont";
+import { normalizeWidgetFontMode, resolveStorefrontWidgetFont } from "./shared/storeFont";
 import {
 	OMAFIT_LEGACY_CTA_BUTTON_ID,
 	OMAFIT_LEGACY_CTA_WRAPPER_ID,
@@ -16,6 +16,7 @@ import {
 	allowNextProductFormSubmit,
 	claimStorefrontCartAdd,
 	installStorefrontCartGuards,
+	releaseStorefrontCartAdd,
 	suppressProductFormSubmit,
 } from "./shared/storefrontCartGuard";
 
@@ -119,8 +120,10 @@ function readProductCategoryHandlesFromDom(): string[] {
 async function resolveLegacyProductCategoryTokens(
 	store: LegacyStoreContext,
 	productHandle: string,
+	productId = "",
 ): Promise<string[]> {
-	const cacheKey = `${store.id}:${productHandle}`;
+	const normalizedProductId = String(productId || "").trim();
+	const cacheKey = `${store.id}:${normalizedProductId}:${productHandle}`;
 	if (legacyProductCategoryCache.has(cacheKey)) {
 		return legacyProductCategoryCache.get(cacheKey) || [];
 	}
@@ -129,7 +132,12 @@ async function resolveLegacyProductCategoryTokens(
 
 	let apiTokens: string[] = [];
 	try {
-		const endpoint = `${getAppBaseUrl()}/api/storefront/product-categories?store_id=${encodeURIComponent(store.id)}&product_handle=${encodeURIComponent(productHandle)}`;
+		const params = new URLSearchParams({
+			store_id: store.id,
+		});
+		if (normalizedProductId) params.set("product_id", normalizedProductId);
+		if (productHandle) params.set("product_handle", productHandle);
+		const endpoint = `${getAppBaseUrl()}/api/storefront/product-categories?${params.toString()}`;
 		const response = await fetch(endpoint, { mode: "cors" });
 		if (response.ok) {
 			const data = (await response.json()) as {
@@ -176,14 +184,25 @@ function getStoreContext(): LegacyStoreContext | null {
 
 function getProductContext(): LegacyProductContext | null {
 	const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href || window.location.href;
-	const handle = canonical.split("/produtos/")[1]?.replace(/\/+$/, "") || "";
+	const handleMatch = canonical.match(/\/(?:produtos|productos|products)\/([^/?#]+)/i);
+	const rawHandle = handleMatch?.[1] || "";
+	const handle = (() => {
+		if (!rawHandle) return "";
+		try {
+			return decodeURIComponent(rawHandle).trim();
+		} catch {
+			return rawHandle.trim();
+		}
+	})();
 	const name =
 		document.querySelector<HTMLMetaElement>('meta[property="og:title"]')?.content ||
 		document.querySelector("h1")?.textContent?.trim() ||
 		document.title;
 	const variantId =
 		document.querySelector<HTMLInputElement>('input[name="add_to_cart"]')?.value?.trim() || "";
+	const lsProductId = String(window.LS?.product?.id || "").trim();
 	const productId =
+		lsProductId ||
 		document.querySelector<HTMLFormElement>('[data-store^="product-form-"]')
 			?.getAttribute("data-store")
 			?.replace("product-form-", "")
@@ -756,6 +775,7 @@ function attachMessageBridge() {
 				}
 			}
 			if (form && addProductToCartOnce(form)) {
+				releaseStorefrontCartAdd();
 				postCartResult(
 					true,
 					sizeMatched
@@ -766,6 +786,7 @@ function attachMessageBridge() {
 				);
 				return;
 			}
+			releaseStorefrontCartAdd();
 			postCartResult(false, "Nao foi possivel localizar o formulario de compra.");
 		}, sizeMatched ? 500 : 120);
 	});
@@ -1541,7 +1562,7 @@ async function init() {
 		"L0",
 	);
 	if (!store || !product) return;
-	const categoryTokens = await resolveLegacyProductCategoryTokens(store, product.handle);
+	const categoryTokens = await resolveLegacyProductCategoryTokens(store, product.handle, product.productId);
 	const appBaseUrl = getAppBaseUrl();
 	const {
 		config,

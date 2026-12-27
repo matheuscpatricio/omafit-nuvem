@@ -1,12 +1,13 @@
-﻿import { normalizeWidgetFontMode, resolveStorefrontWidgetFont } from "./shared/storeFont";
+import { normalizeWidgetFontMode, resolveStorefrontWidgetFont } from "./shared/storeFont";
 import { resolveCollectionHandleForStorefront, shouldUseFootwearWidget } from "./shared/widgetFootwearRouting";
 import { getLegacyStorefrontAppBaseUrl, OMAFIT_APP_BASE_URL_DEFAULT } from "./shared/omafitAppBaseUrl";
-import { isCategoryExcluded } from "./shared/categoryExclusion";
+import { isCategoryExcluded, mergeCategoryTokens } from "./shared/categoryExclusion";
 import { readStorefrontCategoryTokensFromDom } from "./shared/storefrontCategoryDom";
 import {
 	allowNextProductFormSubmit,
 	claimStorefrontCartAdd,
 	installStorefrontCartGuards,
+	releaseStorefrontCartAdd,
 	suppressProductFormSubmit,
 } from "./shared/storefrontCartGuard";
 
@@ -313,6 +314,7 @@ function attachMessageBridge() {
 		const beforeVariantId = getCurrentVariantId();
 		window.setTimeout(() => {
 			if (form && addProductToCartOnce(form)) {
+				releaseStorefrontCartAdd();
 				postCartResult(
 					true,
 					sizeMatched
@@ -323,6 +325,7 @@ function attachMessageBridge() {
 				);
 				return;
 			}
+			releaseStorefrontCartAdd();
 			postCartResult(false, "Nao foi possivel localizar o formulario de compra.");
 		}, sizeMatched ? 500 : 120);
 	});
@@ -796,9 +799,35 @@ async function init() {
 		);
 		return;
 	}
-	if (isCategoryExcluded(readStorefrontCategoryTokensFromDom(), config?.excluded_collections || [])) {
+	let apiCategoryTokens: string[] = [];
+	try {
+		const params = new URLSearchParams({ store_id: store.id });
+		if (product.productId) params.set("product_id", product.productId);
+		if (product.handle) params.set("product_handle", product.handle);
+		const catRes = await fetch(
+			`${appBaseUrl}/api/storefront/product-categories?${params.toString()}`,
+			{ mode: "cors" },
+		);
+		if (catRes.ok) {
+			const catData = (await catRes.json()) as {
+				category_tokens?: string[];
+				category_ids?: string[];
+				category_handles?: string[];
+			};
+			apiCategoryTokens = Array.isArray(catData.category_tokens)
+				? catData.category_tokens.map((value) => String(value)).filter(Boolean)
+				: mergeCategoryTokens(catData.category_ids, catData.category_handles);
+		}
+	} catch {
+		apiCategoryTokens = [];
+	}
+	const categoryTokens = mergeCategoryTokens(
+		readStorefrontCategoryTokensFromDom(),
+		apiCategoryTokens,
+	);
+	if (isCategoryExcluded(categoryTokens, config?.excluded_collections || [])) {
 		document.getElementById(CTA_WRAPPER_ID)?.remove();
-		debugLog("legacy_footwear_init_excluded_category", { storeId: store.id, productHandle: product.handle }, "F0");
+		debugLog("legacy_footwear_init_excluded_category", { storeId: store.id, productHandle: product.handle, categoryTokens }, "F0");
 		return;
 	}
 	attachMessageBridge();

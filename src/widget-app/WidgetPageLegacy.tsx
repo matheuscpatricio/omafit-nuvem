@@ -519,6 +519,7 @@ export function WidgetPage() {
 	const [processingMessageKey, setProcessingMessageKey] =
 		useState<WidgetTranslationKey>("creatingTryOn");
 	const [isAddingToCart, setIsAddingToCart] = useState(false);
+	const addToCartInFlightRef = useRef(false);
 	const [addToCartFeedback, setAddToCartFeedback] = useState("");
 	const [currentImageIndex, setCurrentImageIndex] = useState(0);
 	const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -609,6 +610,7 @@ export function WidgetPage() {
 				return;
 			}
 			if (event.data?.type === "omafit-add-to-cart-result") {
+				addToCartInFlightRef.current = false;
 				setIsAddingToCart(false);
 				setAddToCartFeedback(
 					event.data?.ok ? t("addToCartSuccess") : event.data?.message || t("addToCartError"),
@@ -1036,7 +1038,8 @@ export function WidgetPage() {
 	}
 
 	function handleAddToCart() {
-		if (isAddingToCart) return;
+		if (addToCartInFlightRef.current || isAddingToCart) return;
+		addToCartInFlightRef.current = true;
 		setIsAddingToCart(true);
 		setAddToCartFeedback("");
 		window.parent.postMessage(
@@ -1068,6 +1071,7 @@ export function WidgetPage() {
 			"*",
 		);
 		window.setTimeout(() => {
+			addToCartInFlightRef.current = false;
 			setIsAddingToCart((current) => {
 				if (!current) return current;
 				setAddToCartFeedback(t("addToCartError"));

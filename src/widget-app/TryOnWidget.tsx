@@ -1031,6 +1031,7 @@ export function TryOnWidget({
   const [interactionCount, setInteractionCount] = useState(0);
   const [selectedColorHex, setSelectedColorHex] = useState<string>(primaryColor);
   const [isAddingToCart, setIsAddingToCart] = useState(false);
+  const addToCartInFlightRef = useRef(false);
   const [addToCartFeedback, setAddToCartFeedback] = useState('');
   const [productCatalog, setProductCatalog] = useState<ProductCatalog>(() => normalizeProductCatalog(initialProductCatalog));
   const [selectedVariantId, setSelectedVariantId] = useState<string>(() => normalizeOptionValue(initialSelectedVariantId));
@@ -2374,6 +2375,7 @@ export function TryOnWidget({
       }
 
       if (event.data.type === 'omafit-add-to-cart-result') {
+        addToCartInFlightRef.current = false;
         setIsAddingToCart(false);
         const responsePayload = event.data?.payload && typeof event.data.payload === 'object'
           ? event.data.payload
@@ -4584,6 +4586,8 @@ const handleSubmit = async (
       }).catch(() => {});
     }
 
+    if (addToCartInFlightRef.current || isAddingToCart) return;
+    addToCartInFlightRef.current = true;
     setPendingSuggestedHandle(h);
     setIsAddingToCart(true);
     setAddToCartFeedback('');
@@ -4598,6 +4602,8 @@ const handleSubmit = async (
       });
 
       if (error || !product) {
+        addToCartInFlightRef.current = false;
+        setIsAddingToCart(false);
         setAddToCartFeedback(t('addToCartError'));
         return;
       }
@@ -4693,6 +4699,7 @@ const handleSubmit = async (
       window.parent.postMessage(cartPayload, '*');
 
       window.setTimeout(() => {
+        addToCartInFlightRef.current = false;
         setIsAddingToCart((current) => {
           if (current) {
             const timeoutMessages = {
@@ -4708,6 +4715,7 @@ const handleSubmit = async (
       }, 8000);
     } catch (e) {
       console.error('suggested product add to cart', e);
+      addToCartInFlightRef.current = false;
       setAddToCartFeedback(t('addToCartError'));
       setIsAddingToCart(false);
     } finally {
@@ -5409,8 +5417,8 @@ const handleSubmit = async (
   };
 
   const handleAddToCart = () => {
-    if (isAddingToCart) return;
-
+    if (addToCartInFlightRef.current || isAddingToCart) return;
+    addToCartInFlightRef.current = true;
     setIsAddingToCart(true);
     setAddToCartFeedback('');
 
@@ -5515,6 +5523,7 @@ const handleSubmit = async (
     window.parent.postMessage(cartPayload, '*');
 
     setTimeout(() => {
+      addToCartInFlightRef.current = false;
       setIsAddingToCart((current) => {
         if (current) {
           const timeoutMessages = {

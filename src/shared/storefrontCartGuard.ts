@@ -2,12 +2,14 @@ type GuardWindow = Window & {
 	__omafitCartGuardsInstalled?: boolean;
 	__omafitSdkActive?: boolean;
 	__omafitCartClaims?: Record<string, number>;
+	__omafitCartInFlightUntil?: number;
 	__omafitSuppressProductSubmitUntil?: number;
 	__omafitAllowNextProductSubmit?: boolean;
 	__omafitPerformCartAdd?: (payload: Record<string, unknown>) => void;
 };
 
 const CLAIM_TTL_MS = 10000;
+const IN_FLIGHT_GUARD_MS = 2500;
 
 function guardWindow(): GuardWindow | null {
 	if (typeof window === "undefined") return null;
@@ -41,8 +43,16 @@ export function claimStorefrontCartAdd(
 	}
 	const id = String(requestId || "").trim() || `anon:${Math.floor(now / 1500)}`;
 	if (claims[id]) return false;
+	if ((w.__omafitCartInFlightUntil || 0) > now) return false;
 	claims[id] = now;
+	w.__omafitCartInFlightUntil = now + IN_FLIGHT_GUARD_MS;
 	return true;
+}
+
+export function releaseStorefrontCartAdd(): void {
+	const w = guardWindow();
+	if (!w) return;
+	w.__omafitCartInFlightUntil = 0;
 }
 
 export function allowNextProductFormSubmit(): void {
@@ -72,7 +82,8 @@ function isProductSubmitControl(target: EventTarget | null): boolean {
 }
 
 /**
- * Um único add por requestId, mesmo com vários scripts da vitrine.
+ * Um único add por requestId (e mutex in-flight contra duplo clique/burst),
+ * mesmo com vários scripts da vitrine.
  * Com NubeSDK ativo, o clique no formulário (script legado antigo) é engolido:
  * o tema Morelia soma um `cart:add` e um submit.
  */
