@@ -239,6 +239,8 @@ export const ShopperAccountPrompt: React.FC<ShopperAccountPromptProps> = ({
     };
   }, [c.errPopup, captureWhatsappEnabled, onVerified]);
 
+  const saveFg = contrastTextOnHex(primaryColor || '#1D1D1F');
+
   if (pendingSocialWhatsapp) {
     const handleSavePostSocialWhatsapp = async (e?: React.FormEvent) => {
       e?.preventDefault();
@@ -569,7 +571,6 @@ export const ShopperAccountPrompt: React.FC<ShopperAccountPromptProps> = ({
 
   const hasSocial = showEmailCapture && (providers.google || providers.apple);
 
-  const saveFg = contrastTextOnHex(primaryColor || '#1D1D1F');
 
   return (
     <div
