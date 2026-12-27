@@ -89,6 +89,7 @@ import {
 	handleStripeWebhookEvent,
 	verifyStripeWebhookSignature,
 } from "./lib/stripe-billing.js";
+import { refreshAnnualSubscriptionMonthlyUsage } from "./lib/annual-usage-reset.js";
 import {
 	handleNuvemshopAppUninstalled,
 	handleStoreRedact,
@@ -1414,7 +1415,14 @@ async function loadLegacyShopRecord(storeId, storeUrl = "") {
 		try {
 			const row = await supabaseSelectFirst(candidate);
 			const normalized = normalizeLoadedShopRecord(row, storeId);
-			if (normalized) return normalized;
+			if (normalized) {
+				// Assinaturas anuais: vira a cota mensal quando muda o mes do ciclo.
+				return await refreshAnnualSubscriptionMonthlyUsage({
+					storeId: String(normalized.store_id || storeId || ""),
+					shopRecord: normalized,
+					supabaseRequest,
+				}).catch(() => normalized);
+			}
 		} catch (_error) {
 			// keep trying compatible tables
 		}
