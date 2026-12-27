@@ -82,6 +82,7 @@ import {
 	buildStripeBillingSummary,
 	chargeStripeOverage,
 	createStripeCheckoutSession,
+	updateStripeSubscriptionPlan,
 	createStripePortalSession,
 	handleStripeWebhookEvent,
 	verifyStripeWebhookSignature,
@@ -1338,16 +1339,21 @@ async function recordCompletedTryonUsage(storeId, storeUrl, predictionId) {
 			isStripeConfigured()
 		) {
 			const overageAmount = Number(selfBillingCharge.amount || 0);
+			const overageAmountUsd = Number(
+				((planDef.usdPricePerExtraImage || 0) * extraUnits).toFixed(2),
+			);
 			stripeOverageCharge = await chargeStripeOverage({
 				storeId,
 				shopRecord: billingRecord,
 				amountBrl: overageAmount,
+				amountUsd: overageAmountUsd,
 				units: extraUnits,
 				description:
 					extraUnits === 1
 						? "Sessao extra de try-on Omafit"
 						: `${extraUnits} sessoes extras de try-on Omafit`,
 				predictionId,
+				chargeId: selfBillingCharge?.chargeRow?.id ?? null,
 				supabaseRequest,
 			});
 		}
@@ -2831,6 +2837,23 @@ async function saveBillingPlan(storeId, planId, storeUrl = "") {
 				isStripeConfigured() &&
 				planRequiresStripeCheckout(normalizedPlanId)
 			) {
+				if (storeRecord?.stripe_subscription_id) {
+					const updated = await updateStripeSubscriptionPlan({
+						storeId,
+						planId: normalizedPlanId,
+						subscriptionId: storeRecord.stripe_subscription_id,
+						supabaseRequest,
+						upsertStoreRecord,
+						session,
+						storeInfo,
+						getPlanDefinition,
+						convertUsdToBrl,
+						usdRate: rate,
+					});
+					if (updated.updated) {
+						return updated.record;
+					}
+				}
 				const baseUrl = getPublicBaseUrl({ headers: {} }).replace(/\/+$/, "");
 				const query = new URLSearchParams({
 					section: "billing",
@@ -2847,6 +2870,7 @@ async function saveBillingPlan(storeId, planId, storeUrl = "") {
 					successUrl: `${baseUrl}/app.html?${query.toString()}&billing=success`,
 					cancelUrl: `${baseUrl}/app.html?${query.toString()}&billing=cancel`,
 					supabaseRequest,
+					allowTrial: !storeRecord?.stripe_subscription_id,
 				});
 				return {
 					checkoutRequired: true,

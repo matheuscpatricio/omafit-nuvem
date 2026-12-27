@@ -499,7 +499,7 @@ export function detectWidgetLanguage(preferredLanguage?: string): 'pt' | 'es' | 
     }
   }
 
-  const browserLang = navigator.language || 'en';
+  const browserLang = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en';
   const langCode = browserLang.toLowerCase().split('-')[0];
 
   if (langCode === 'pt') return 'pt';
