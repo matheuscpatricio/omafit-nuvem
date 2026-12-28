@@ -12,6 +12,7 @@ import { getOrCreateShopperDeviceId } from "./shared/shopperDeviceId";
 import { getLegacyStorefrontAppBaseUrl } from "./shared/omafitAppBaseUrl";
 import { isCategoryExcluded, mergeCategoryTokens } from "./shared/categoryExclusion";
 import { readStorefrontCategoryTokensFromDom } from "./shared/storefrontCategoryDom";
+import { collectLegacyProductImages } from "./shared/legacyProductImages";
 import { isNubeSdkActiveOnPage, watchNubeSdkCoexistence } from "./shared/nubeSdkDetection";
 import {
 	allowNextProductFormSubmit,
@@ -208,23 +209,7 @@ function getProductContext(): LegacyProductContext | null {
 			?.getAttribute("data-store")
 			?.replace("product-form-", "")
 			?.trim() || variantId;
-	const imageCandidates = Array.from(
-		new Set(
-			[
-				document.querySelector<HTMLMetaElement>('meta[property="og:image"]')?.content || "",
-				...Array.from(document.querySelectorAll<HTMLImageElement>("img")).map(
-					(image) =>
-						image.currentSrc ||
-						image.src ||
-						image.getAttribute("data-src") ||
-						image.getAttribute("data-zoom") ||
-						"",
-				),
-			]
-				.map((value) => String(value || "").trim())
-				.filter((value) => /^https?:\/\//.test(value)),
-		),
-	).slice(0, 8);
+	const imageCandidates = collectLegacyProductImages(document, window.location.href, 8);
 	if (!handle || !name) return null;
 	return {
 		name,
