@@ -474,7 +474,11 @@ export function WidgetPage() {
   const [fontFamily, setFontFamily] = useState<string>('');
   const [fontWeight, setFontWeight] = useState<string>('');
   const [fontStyle, setFontStyle] = useState<string>('');
-  const [publicId, setPublicId] = useState<string>('');
+  const [publicId, setPublicId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const params = new URLSearchParams(window.location.search);
+    return String(params.get('publicId') || params.get('public_id') || '').trim();
+  });
   const [shopDomain, setShopDomain] = useState<string>(cb.shopDomain);
   const [collectionId, setCollectionId] = useState<string>('');
   const [collectionHandle, setCollectionHandle] = useState<string>('');

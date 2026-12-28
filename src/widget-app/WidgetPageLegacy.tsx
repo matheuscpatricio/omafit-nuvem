@@ -952,6 +952,7 @@ export function WidgetPage() {
 					"Content-Type": "application/json",
 				},
 				body: JSON.stringify({
+					public_id: publicId || undefined,
 					altura_cm: sizeData.height,
 					peso_kg: sizeData.weight,
 					peito_cm: estimated.chest,

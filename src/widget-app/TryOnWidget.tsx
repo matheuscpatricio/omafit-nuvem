@@ -375,7 +375,11 @@ const getOptimizedRemoteTryOnImageUrl = (rawUrl: string): string => {
   }
 };
 
-async function uploadTryOnModelImage(blob: Blob, fileName?: string): Promise<string> {
+async function uploadTryOnModelImage(blob: Blob, fileName?: string, publicId?: string): Promise<string> {
+  const resolvedPublicId = String(publicId || '').trim();
+  if (!resolvedPublicId) {
+    throw new Error('public_id is required for direct tryon upload');
+  }
   const metadataResponse = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/tryon-upload-url`, {
     method: 'POST',
     headers: {
@@ -383,6 +387,7 @@ async function uploadTryOnModelImage(blob: Blob, fileName?: string): Promise<str
       'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
     },
     body: JSON.stringify({
+      public_id: resolvedPublicId,
       mimeType: blob.type || 'image/jpeg',
       folder: 'tryon-models',
       fileName: fileName || 'tryon-model.jpg',
@@ -1103,6 +1108,7 @@ export function TryOnWidget({
   /** Após «Continuar sem foto»: quando `loadSizeChart` terminar, calcular tamanho e ir para `result`. */
   const formOnlySizingAfterChartRef = useRef(false);
   const skipFormOnlySizingPayloadRef = useRef<SizeCalculatorData | null>(null);
+  const [formOnlySizingRequestSeq, setFormOnlySizingRequestSeq] = useState(0);
 
   // Armazenar medidas do modelo corporal final para envio ao GPT
   const [finalBodyMeasurements, setFinalBodyMeasurements] = useState<{
@@ -1319,10 +1325,13 @@ export function TryOnWidget({
 
   const startModelImageUploadPreparation = (preparedImage: OptimizedModelImage, fileName: string, jobId: number) => {
     if (modelImageUploadPromiseRef.current) return modelImageUploadPromiseRef.current;
+    const resolvedPublicId = String(publicIdRef.current || publicId || '').trim();
+    if (!resolvedPublicId) return Promise.resolve(null);
 
     modelImageUploadPromiseRef.current = uploadTryOnModelImage(
       preparedImage.blob,
       fileName || 'tryon-model.jpg',
+      resolvedPublicId,
     ).catch((uploadError) => {
       console.warn('⚠️ Upload direto da imagem falhou; usando fallback via edge function.', uploadError);
       if (activeModelImageJobRef.current !== jobId) {
@@ -1529,6 +1538,7 @@ export function TryOnWidget({
     setError('');
     setLoading(false);
     setSizeData(cleanData);
+    setFormOnlySizingRequestSeq((n) => n + 1);
   }, []);
 
   const shopper = useShopperProfileTryOn({
@@ -3234,6 +3244,7 @@ export function TryOnWidget({
     loadSizeChart();
   }, [
     sizeData?.gender,
+    formOnlySizingRequestSeq,
     effectiveShopDomain,
     collectionId,
     collectionHandle,
@@ -4218,6 +4229,7 @@ const handleSubmit = async (
                     skip_user_message_validation: true,
                     session_id: analyticsSessionId || sessionId,
                     interaction_count: interactionCount,
+                    public_id: String(publicIdRef.current || publicId || '').trim() || undefined,
                     shop_name: localStoreName,
                     shop_domain: effectiveShopDomain,
                     language: currentLanguage,
@@ -5043,6 +5055,7 @@ const handleSubmit = async (
         session_id: analyticsSessionId || sessionId,
         interaction_count: interactionCount,
         skip_user_message_validation: skipUserMessageValidation,
+        public_id: String(publicIdRef.current || publicId || '').trim() || undefined,
         shopper_first_name: verifiedShopperFirstNameRef.current || undefined,
         shop_name: localStoreName,
         shop_domain: effectiveShopDomain,

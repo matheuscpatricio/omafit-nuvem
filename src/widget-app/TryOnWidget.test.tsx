@@ -21,12 +21,13 @@ vi.mock('../lib/supabase-client', () => ({
 
 import { TryOnWidget } from './TryOnWidget';
 
-describe('TryOnWidget mount & TDZ regression', () => {
+describe('TryOnWidget mount, TDZ & public_id regressions', () => {
+  const src = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/widget-app/TryOnWidget.tsx'),
+    'utf8',
+  );
+
   it('declares effectiveShopDomain and setStep before the shopper capture useEffects (no TDZ ReferenceError)', () => {
-    const src = fs.readFileSync(
-      path.resolve(process.cwd(), 'src/widget-app/TryOnWidget.tsx'),
-      'utf8',
-    );
     const effectiveDomainDeclIdx = src.indexOf('const effectiveShopDomain =');
     const setStepDeclIdx = src.indexOf("const [step, setStep] =");
     const fetchCaptureEffectIdx = src.indexOf('void fetchShopperCaptureConfig({ shopDomain: effectiveShopDomain');
@@ -40,13 +41,29 @@ describe('TryOnWidget mount & TDZ regression', () => {
     expect(setStepDeclIdx).toBeLessThan(shopperAccountEffectIdx);
   });
 
+  it('sends public_id in tryon-upload-url and in both validate-size payloads', () => {
+    const uploadFnIdx = src.indexOf('async function uploadTryOnModelImage(');
+    const uploadFnSlice = src.slice(uploadFnIdx, uploadFnIdx + 700);
+    expect(uploadFnSlice).toContain('public_id: resolvedPublicId');
+
+    const validateMatches = [...src.matchAll(/public_id:\s*String\(publicIdRef\.current \|\| publicId/g)];
+    expect(validateMatches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('re-triggers loadSizeChart on Continuar sem foto even when gender did not change', () => {
+    expect(src).toContain('setFormOnlySizingRequestSeq((n) => n + 1);');
+    const depsIdx = src.indexOf('loadSizeChart();');
+    const depsSlice = src.slice(depsIdx, depsIdx + 260);
+    expect(depsSlice).toContain('formOnlySizingRequestSeq');
+  });
+
   it('mounts and renders cleanly without throwing ReferenceError', () => {
     const html = renderToStaticMarkup(
       React.createElement(TryOnWidget, {
         isOpen: true,
         onClose: vi.fn(),
-        publicId: 'nuvem_store_6994912',
-        shopDomain: 'arrascaneta.lojavirtualnuvem.com.br',
+        publicId: 'wgt_pub_81e53747f5f50619bc6be5c6',
+        shopDomain: 'nuvemshop/6994912',
         storeName: 'Arrascaneta',
         productId: '333528924',
         productName: 'Suéter Preto de Lã',

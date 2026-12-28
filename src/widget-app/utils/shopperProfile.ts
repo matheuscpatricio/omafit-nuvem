@@ -209,9 +209,10 @@ export function hasActiveShopperConsent(profile: ShopperProfile | null | undefin
 export async function fetchShopperProfile(
   config: ShopperProfileClientConfig,
 ): Promise<ShopperProfile | null> {
-  const deviceId = getOrCreateDeviceId();
   const shopDomain = normalizeShopDomain(config.shopDomain);
-  if (!shopDomain) return null;
+  const publicId = String(config.publicId || '').trim();
+  if (!shopDomain || !publicId) return null;
+  const deviceId = getOrCreateDeviceId();
 
   const url = new URL(getSupabaseFunctionUrl('shopper-profile'));
   url.searchParams.set('shop_domain', shopDomain);
@@ -275,6 +276,9 @@ export async function appendTryonHistory(
     modelImageUrl?: string | null;
   },
 ): Promise<ShopperProfile | null> {
+  const shopDomain = normalizeShopDomain(config.shopDomain);
+  const publicId = String(config.publicId || '').trim();
+  if (!shopDomain || !publicId) return null;
   const deviceId = getOrCreateDeviceId();
   const response = await fetch(getSupabaseFunctionUrl('shopper-profile'), {
     method: 'POST',
@@ -363,6 +367,9 @@ export async function recordShopperProfileEvent(
   config: ShopperProfileClientConfig,
   event: ShopperProfileEventName,
 ): Promise<void> {
+  const shopDomain = normalizeShopDomain(config.shopDomain);
+  const publicId = String(config.publicId || '').trim();
+  if (!shopDomain || !publicId) return;
   const deviceId = getOrCreateDeviceId();
   const response = await fetch(getSupabaseFunctionUrl('shopper-profile'), {
     method: 'POST',
