@@ -27,6 +27,7 @@ import {
 	isUsableWidgetPublicId,
 	shouldBackfillWidgetKeyDomainAlias,
 } from "./lib/widget-public-id.js";
+import { consumeOAuthState, pruneOAuthStates } from "./lib/oauth-state.js";
 import {
 	InvalidWidgetImageError,
 	optimizeWidgetUploadImage,
@@ -146,7 +147,6 @@ const BILLING_EVENTS_FILE = join(DATA_DIR, "nuvemshop-billing-events.json");
 const WEBHOOK_AUDIT_FILE = join(DATA_DIR, "nuvemshop-webhook-audit.json");
 const OAUTH_STATES_FILE = join(DATA_DIR, "nuvemshop-oauth-states.json");
 const PRIVACY_EXPORTS_FILE = join(DATA_DIR, "nuvemshop-privacy-exports.json");
-const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
 const WEBHOOK_EVENTS = [
 	"app/uninstalled",
 	"app/suspended",
@@ -1611,17 +1611,6 @@ function saveOAuthStates(states) {
 	writeJsonFile(OAUTH_STATES_FILE, states);
 }
 
-function pruneOAuthStates(states) {
-	const now = Date.now();
-	const next = {};
-	for (const [key, value] of Object.entries(states || {})) {
-		if (now - Number(value?.createdAt || 0) < OAUTH_STATE_TTL_MS) {
-			next[key] = value;
-		}
-	}
-	return next;
-}
-
 function issueOAuthState() {
 	const state = randomUUID();
 	const states = pruneOAuthStates(readOAuthStates());
@@ -1631,17 +1620,9 @@ function issueOAuthState() {
 }
 
 function validateOAuthState(state) {
-	const normalized = String(state || "").trim();
-	if (!normalized) {
-		return { ok: false, reason: "missing" };
-	}
-	const states = pruneOAuthStates(readOAuthStates());
-	if (!states[normalized]) {
-		return { ok: false, reason: "invalid_or_expired" };
-	}
-	delete states[normalized];
-	saveOAuthStates(states);
-	return { ok: true };
+	const result = consumeOAuthState(readOAuthStates(), state);
+	saveOAuthStates(result.states);
+	return result.ok ? { ok: true } : { ok: false, reason: result.reason };
 }
 
 function createOAuthAuthorizeUrl() {
@@ -5506,12 +5487,10 @@ async function handleAuth(req, res, reqUrl) {
 			sendJson(res, 400, { error: "Missing authorization code" });
 			return true;
 		}
-		if (state) {
-			const stateValidation = validateOAuthState(state);
-			if (!stateValidation.ok) {
-				sendJson(res, 400, { error: "Invalid OAuth state" });
-				return true;
-			}
+		const stateValidation = validateOAuthState(state);
+		if (!stateValidation.ok) {
+			sendJson(res, 400, { error: "Invalid OAuth state" });
+			return true;
 		}
 		try {
 			const tokenData = await exchangeCodeForToken(code);
