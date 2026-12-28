@@ -855,32 +855,6 @@ export function TryOnWidget({
     }
   }, [captureWhatsappEnabledProp]);
 
-  useEffect(() => {
-    if (!effectiveShopDomain || !publicId) return;
-    if (typeof captureEmailEnabledProp === 'boolean' && typeof captureWhatsappEnabledProp === 'boolean') return;
-    let cancelled = false;
-    void fetchShopperCaptureConfig({ shopDomain: effectiveShopDomain, publicId })
-      .then((cfg) => {
-        if (cancelled) return;
-        setCaptureEmailEnabledState(cfg.captureEmailEnabled);
-        setCaptureWhatsappEnabledState(cfg.captureWhatsappEnabled);
-      })
-      .catch(() => null);
-    return () => {
-      cancelled = true;
-    };
-  }, [effectiveShopDomain, publicId, captureEmailEnabledProp, captureWhatsappEnabledProp]);
-
-  useEffect(() => {
-    verifiedShopperFirstNameRef.current = sanitizeShopperFirstName(verifiedShopperAccount?.first_name);
-    if (verifiedShopperAccount || shopperAccountSkipped || shopperCaptureDisabled) {
-      shopperAccountResolvedRef.current = true;
-      if (shopperCaptureDisabled && resultReadyPendingAccount) {
-        setResultReadyPendingAccount(false);
-        setStep('result');
-      }
-    }
-  }, [verifiedShopperAccount, shopperAccountSkipped, shopperCaptureDisabled, resultReadyPendingAccount]);
   const t = (key: WidgetTranslationKey): string => {
     const translation =
       widgetTranslations[currentLanguage]?.[key] ??
@@ -1212,6 +1186,33 @@ export function TryOnWidget({
     publicIdRef.current = publicId;
     effectiveShopDomainRef.current = effectiveShopDomain;
   }, [publicId, effectiveShopDomain]);
+
+  useEffect(() => {
+    if (!effectiveShopDomain || !publicId) return;
+    if (typeof captureEmailEnabledProp === 'boolean' && typeof captureWhatsappEnabledProp === 'boolean') return;
+    let cancelled = false;
+    void fetchShopperCaptureConfig({ shopDomain: effectiveShopDomain, publicId })
+      .then((cfg) => {
+        if (cancelled) return;
+        setCaptureEmailEnabledState(cfg.captureEmailEnabled);
+        setCaptureWhatsappEnabledState(cfg.captureWhatsappEnabled);
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveShopDomain, publicId, captureEmailEnabledProp, captureWhatsappEnabledProp]);
+
+  useEffect(() => {
+    verifiedShopperFirstNameRef.current = sanitizeShopperFirstName(verifiedShopperAccount?.first_name);
+    if (verifiedShopperAccount || shopperAccountSkipped || shopperCaptureDisabled) {
+      shopperAccountResolvedRef.current = true;
+      if (shopperCaptureDisabled && resultReadyPendingAccount) {
+        setResultReadyPendingAccount(false);
+        setStep('result');
+      }
+    }
+  }, [verifiedShopperAccount, shopperAccountSkipped, shopperCaptureDisabled, resultReadyPendingAccount]);
 
   const cartAttributionProductRef = useRef({
     localProductHandle: '',
