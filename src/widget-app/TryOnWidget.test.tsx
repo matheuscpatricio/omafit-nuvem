@@ -3,6 +3,22 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../lib/supabase-client', () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: null, error: null }),
+        }),
+      }),
+    }),
+    functions: {
+      invoke: async () => ({ data: null, error: null }),
+    },
+  },
+}));
+
 import { TryOnWidget } from './TryOnWidget';
 
 describe('TryOnWidget mount & TDZ regression', () => {
