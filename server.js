@@ -22,6 +22,12 @@ import {
 } from "./lib/billing-growth-plus.js";
 import { reactivateWidgetKeyForShop } from "./lib/widget-keys.js";
 import {
+	enrichJsonWidgetPublicId,
+	extractNuvemshopStoreId,
+	isUsableWidgetPublicId,
+	shouldBackfillWidgetKeyDomainAlias,
+} from "./lib/widget-public-id.js";
+import {
 	InvalidWidgetImageError,
 	optimizeWidgetUploadImage,
 	WIDGET_UPLOAD_CACHE_CONTROL,
@@ -1902,7 +1908,7 @@ async function findWidgetKeyByShopDomain(shopDomain) {
 	if (!shopDomain) return null;
 	try {
 		const byShopDomain = await supabaseSelectFirst(
-			`widget_keys?shop_domain=eq.${encodeURIComponent(shopDomain)}&select=public_id,shop_domain,is_active,created_at,updated_at&order=updated_at.desc&limit=1`,
+			`widget_keys?shop_domain=eq.${encodeURIComponent(shopDomain)}&select=public_id,shop_domain,domain,is_active,created_at,updated_at&order=updated_at.desc&limit=1`,
 		);
 		if (byShopDomain) return byShopDomain;
 		return await supabaseSelectFirst(
@@ -1927,15 +1933,35 @@ function generateWidgetSecretKey(shopDomain = "") {
 		.slice(0, 16)}`;
 }
 
-async function createWidgetKeyFallback(shopDomain) {
+async function ensureWidgetKeyDomainAlias(widgetKey, shopKey) {
+	if (!shouldBackfillWidgetKeyDomainAlias(widgetKey, shopKey)) return;
+	try {
+		await supabaseRequest(
+			`widget_keys?public_id=eq.${encodeURIComponent(String(widgetKey.public_id))}`,
+			{
+				method: "PATCH",
+				headers: { Prefer: "return=minimal" },
+				body: JSON.stringify({
+					domain: shopKey,
+					updated_at: new Date().toISOString(),
+				}),
+			},
+		);
+	} catch (_error) {
+		// best-effort alias backfill
+	}
+}
+
+async function createWidgetKeyFallback(shopDomain, aliasDomain = "") {
 	if (!shopDomain) return null;
 	const publicId = generateWidgetPublicId(shopDomain);
 	const timestamp = new Date().toISOString();
+	const resolvedAlias = String(aliasDomain || shopDomain).trim();
 	const payloadVariants = [
 		{
 			public_id: publicId,
 			shop_domain: shopDomain,
-			domain: shopDomain,
+			domain: resolvedAlias,
 			status: "active",
 			is_active: true,
 			name: "Default Widget Key",
@@ -1994,6 +2020,9 @@ async function resolveWidgetPublicId(storeId, storeUrl = "") {
 	for (const candidate of directCandidates) {
 		const widgetKey = await findWidgetKeyByShopDomain(candidate);
 		if (widgetKey?.public_id && widgetKey?.is_active !== false) {
+			if (shopKey) {
+				await ensureWidgetKeyDomainAlias(widgetKey, shopKey);
+			}
 			return String(widgetKey.public_id);
 		}
 	}
@@ -2024,6 +2053,12 @@ async function resolveWidgetPublicId(storeId, storeUrl = "") {
 				shop_domain_param: candidate,
 			});
 			if (created?.public_id) {
+				if (shopKey) {
+					await ensureWidgetKeyDomainAlias(
+						{ public_id: created.public_id, shop_domain: candidate, domain: null },
+						shopKey,
+					);
+				}
 				return String(created.public_id);
 			}
 		} catch (_error) {
@@ -2032,7 +2067,7 @@ async function resolveWidgetPublicId(storeId, storeUrl = "") {
 	}
 
 	for (const candidate of creationCandidates) {
-		const created = await createWidgetKeyFallback(candidate);
+		const created = await createWidgetKeyFallback(candidate, shopKey || candidate);
 		if (created?.public_id) {
 			return String(created.public_id);
 		}
@@ -2081,11 +2116,12 @@ async function enrichTryonRequestBody(rawBody, contentType) {
 			});
 			const formData = await request.formData();
 			const incomingPublicId = String(formData.get("public_id") || "").trim();
-			if (incomingPublicId) {
+			if (isUsableWidgetPublicId(incomingPublicId)) {
 				return { body: rawBody, contentType };
 			}
-			const storeId = String(formData.get("store_id") || "").trim();
-			const shopDomain = normalizeStoreUrl(String(formData.get("shop_domain") || ""));
+			const rawShopDomain = String(formData.get("shop_domain") || "").trim();
+			const storeId = extractNuvemshopStoreId(formData.get("store_id"), rawShopDomain);
+			const shopDomain = normalizeStoreUrl(rawShopDomain);
 			const resolvedPublicId = await resolveWidgetPublicId(storeId, shopDomain);
 			if (!resolvedPublicId) {
 				return { body: rawBody, contentType };
@@ -2102,21 +2138,12 @@ async function enrichTryonRequestBody(rawBody, contentType) {
 	}
 
 	if (String(contentType).includes("application/json")) {
-		const payload = JSON.parse(rawBody.toString("utf8") || "{}");
-		if (String(payload.public_id || "").trim()) {
-			return { body: rawBody, contentType };
-		}
-		const resolvedPublicId = await resolveWidgetPublicId(
-			String(payload.store_id || "").trim(),
-			normalizeStoreUrl(payload.shop_domain || payload.store_domain || ""),
+		const enriched = await enrichJsonWidgetPublicId(rawBody, (storeId, rawDomain) =>
+			resolveWidgetPublicId(storeId, normalizeStoreUrl(rawDomain)),
 		);
-		if (!resolvedPublicId) {
-			return { body: rawBody, contentType };
-		}
-		payload.public_id = resolvedPublicId;
 		return {
-			body: Buffer.from(JSON.stringify(payload)),
-			contentType: "application/json",
+			body: enriched.body,
+			contentType: enriched.changed ? "application/json" : contentType,
 		};
 	}
 
@@ -4957,12 +4984,16 @@ async function handleApi(req, res, reqUrl) {
 	if (pathname === "/api/widget/validate-size" && method === "POST") {
 		try {
 			const rawBody = await readRequestBody(req);
+			const enriched = await enrichTryonRequestBody(
+				rawBody,
+				req.headers["content-type"] || "application/json",
+			);
 			const response = await supabaseFunctionRequest("validate-size", {
 				method: "POST",
 				headers: {
-					"Content-Type": req.headers["content-type"] || "application/json",
+					"Content-Type": enriched.contentType || "application/json",
 				},
-				body: rawBody,
+				body: enriched.body,
 			});
 			const payload = await response.text();
 			res.writeHead(response.status, {
@@ -4980,12 +5011,16 @@ async function handleApi(req, res, reqUrl) {
 	if (pathname === "/api/widget/validate-footwear-chat" && method === "POST") {
 		try {
 			const rawBody = await readRequestBody(req);
+			const enriched = await enrichTryonRequestBody(
+				rawBody,
+				req.headers["content-type"] || "application/json",
+			);
 			const response = await supabaseFunctionRequest("validate-footwear-chat", {
 				method: "POST",
 				headers: {
-					"Content-Type": req.headers["content-type"] || "application/json",
+					"Content-Type": enriched.contentType || "application/json",
 				},
-				body: rawBody,
+				body: enriched.body,
 			});
 			const payload = await response.text();
 			res.writeHead(response.status, {
