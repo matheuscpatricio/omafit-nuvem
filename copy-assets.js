@@ -137,7 +137,6 @@ const widgetHtml = `<!DOCTYPE html>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Permissions-Policy" content="camera=*, microphone=*, fullscreen=*">
-  <meta http-equiv="Content-Security-Policy" content="frame-ancestors *">
   <title>Omafit Widget</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
