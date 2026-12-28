@@ -4,6 +4,7 @@ import { getLegacyStorefrontAppBaseUrl, OMAFIT_APP_BASE_URL_DEFAULT } from "./sh
 import { isCategoryExcluded, mergeCategoryTokens } from "./shared/categoryExclusion";
 import { readStorefrontCategoryTokensFromDom } from "./shared/storefrontCategoryDom";
 import { collectLegacyProductImages } from "./shared/legacyProductImages";
+import { resolveLegacyVariantId } from "./shared/legacyVariantId";
 import { isNubeSdkActiveOnPage, watchNubeSdkCoexistence } from "./shared/nubeSdkDetection";
 import {
 	allowNextProductFormSubmit,
@@ -90,12 +91,13 @@ function getProductContext(): LegacyProductContext | null {
 		document.querySelector<HTMLMetaElement>('meta[property="og:title"]')?.content ||
 		document.querySelector("h1")?.textContent?.trim() ||
 		document.title;
-	const variantId = document.querySelector<HTMLInputElement>('input[name="add_to_cart"]')?.value?.trim() || "";
+	const addToCartFallback = document.querySelector<HTMLInputElement>('input[name="add_to_cart"]')?.value?.trim() || "";
 	const productId =
 		document.querySelector<HTMLFormElement>('[data-store^="product-form-"]')
 			?.getAttribute("data-store")
 			?.replace("product-form-", "")
-			?.trim() || variantId;
+			?.trim() || addToCartFallback;
+	const variantId = resolveLegacyVariantId(document, window, productId);
 	const imageCandidates = collectLegacyProductImages(document, window.location.href, 8);
 	if (!handle || !name) return null;
 	return {
@@ -569,7 +571,7 @@ function ensureModal(widgetUrl: string) {
       <div class="omafit-modal-card" role="dialog" aria-modal="true" aria-label="Omafit Calçados">
         <button type="button" class="omafit-modal-close" aria-label="Fechar">×</button>
         <div class="omafit-modal-loader" aria-hidden="true"><span class="omafit-modal-spinner"></span></div>
-        <iframe title="Omafit Calçados" src="" allow="identity-credentials-get; camera *; microphone *; fullscreen *"></iframe>
+        <iframe aria-label="Omafit Calçados" src="" allow="identity-credentials-get; camera *; microphone *; fullscreen *"></iframe>
       </div>
     `;
 		document.body.appendChild(modal);
