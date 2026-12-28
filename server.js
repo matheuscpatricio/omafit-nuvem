@@ -22,6 +22,7 @@ import {
 } from "./lib/billing-growth-plus.js";
 import { reactivateWidgetKeyForShop } from "./lib/widget-keys.js";
 import {
+	buildTryonStatusUpstreamPath,
 	enrichJsonWidgetPublicId,
 	extractNuvemshopStoreId,
 	isUsableWidgetPublicId,
@@ -4931,8 +4932,19 @@ async function handleApi(req, res, reqUrl) {
 			return true;
 		}
 		try {
+			let statusPublicId = String(
+				reqUrl.searchParams.get("public_id") || reqUrl.searchParams.get("publicId") || "",
+			).trim();
+			if (!isUsableWidgetPublicId(statusPublicId)) {
+				const rawShopDomain = String(
+					reqUrl.searchParams.get("shop_domain") || reqUrl.searchParams.get("store_domain") || "",
+				).trim();
+				const storeId = extractNuvemshopStoreId(reqUrl.searchParams.get("store_id"), rawShopDomain);
+				statusPublicId =
+					(await resolveWidgetPublicId(storeId, normalizeStoreUrl(rawShopDomain))) || "";
+			}
 			const response = await supabaseFunctionRequest(
-				`tryon-status/${encodeURIComponent(predictionId)}`,
+				buildTryonStatusUpstreamPath(predictionId, statusPublicId),
 				{ method: "GET" },
 			);
 			const payload = await response.text();

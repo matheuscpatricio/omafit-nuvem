@@ -41,10 +41,15 @@ describe('TryOnWidget mount, TDZ & public_id regressions', () => {
     expect(setStepDeclIdx).toBeLessThan(shopperAccountEffectIdx);
   });
 
-  it('sends public_id in tryon-upload-url and in both validate-size payloads', () => {
+  it('sends public_id in tryon-upload-url, tryon-status, and both validate-size payloads', () => {
     const uploadFnIdx = src.indexOf('async function uploadTryOnModelImage(');
     const uploadFnSlice = src.slice(uploadFnIdx, uploadFnIdx + 700);
     expect(uploadFnSlice).toContain('public_id: resolvedPublicId');
+
+    const statusFnIdx = src.indexOf('function buildTryonStatusUrl(');
+    const statusFnSlice = src.slice(statusFnIdx, statusFnIdx + 700);
+    expect(statusFnSlice).toContain("url.searchParams.set('public_id', cleanPublicId)");
+    expect(src).toContain('buildTryonStatusUrl(predictionId, effectiveShopDomainRef.current || effectiveShopDomain, publicIdRef.current || publicId)');
 
     const validateMatches = [...src.matchAll(/public_id:\s*String\(publicIdRef\.current \|\| publicId/g)];
     expect(validateMatches.length).toBeGreaterThanOrEqual(2);
