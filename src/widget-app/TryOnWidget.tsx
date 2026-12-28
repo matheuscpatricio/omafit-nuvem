@@ -119,13 +119,17 @@ function resolveTryonStoreId(shopDomain: string): string {
   return '';
 }
 
-function buildTryonStatusUrl(predictionId: string, shopDomain: string): string {
+function buildTryonStatusUrl(predictionId: string, shopDomain: string, publicId?: string): string {
   const url = new URL(
     `${appWidgetApiBase()}/api/widget/tryon-status/${encodeURIComponent(predictionId)}`,
   );
   const storeId = resolveTryonStoreId(shopDomain);
   if (storeId) url.searchParams.set('store_id', storeId);
   if (shopDomain) url.searchParams.set('shop_domain', shopDomain);
+  const cleanPublicId = String(publicId || '').trim();
+  if (cleanPublicId && cleanPublicId !== 'wgt_pub_default') {
+    url.searchParams.set('public_id', cleanPublicId);
+  }
   return url.toString();
 }
 
@@ -4024,7 +4028,7 @@ const handleSubmit = async (
 
       try {
         const statusResponse = await fetch(
-          buildTryonStatusUrl(predictionId, effectiveShopDomainRef.current || effectiveShopDomain),
+          buildTryonStatusUrl(predictionId, effectiveShopDomainRef.current || effectiveShopDomain, publicIdRef.current || publicId),
           {
             headers: {
               'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
