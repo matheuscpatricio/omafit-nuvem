@@ -238,16 +238,21 @@ describe("App", () => {
 			mockNube.render as ReturnType<typeof vi.fn>
 		).mock.calls.find((call) => call[0] === "modal_content");
 		expect(modalRenderCall).toBeDefined();
-		const modalChildren =
-			(
-				modalRenderCall?.[1] as {
-					children?: Array<{
-						type?: string;
-						onMessage?: (e: unknown) => void;
-						props?: { onMessage?: (e: unknown) => void };
-					}>;
-				}
-			)?.children || [];
+		const modalElement = modalRenderCall?.[1] as {
+			children?: Array<{
+				type?: string;
+				onMessage?: (e: unknown) => void;
+				props?: { onMessage?: (e: unknown) => void };
+			}>;
+			props?: {
+				children?: Array<{
+					type?: string;
+					onMessage?: (e: unknown) => void;
+					props?: { onMessage?: (e: unknown) => void };
+				}>;
+			};
+		};
+		const modalChildren = modalElement?.props?.children || modalElement?.children || [];
 		const iframeNode = modalChildren.find(
 			(child) => child && (child.onMessage || child.props?.onMessage),
 		);

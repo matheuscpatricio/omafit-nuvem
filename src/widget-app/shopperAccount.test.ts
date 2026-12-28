@@ -23,7 +23,6 @@ import {
   prependShopperFirstNameGreeting,
   readOpaqueShopperToken,
   sanitizeShopperFirstName,
-  saveShopperEmailAsync,
   SHOPPER_SESSION_STORAGE_KEY,
   writeOpaqueShopperToken,
 } from './shopperAccount';
