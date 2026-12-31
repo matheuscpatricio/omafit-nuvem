@@ -77,6 +77,7 @@ import {
 	verifyUnsubscribeToken,
 } from "./lib/reengagement.js";
 import { handleAutoDispatchRequest } from "./lib/reengagement-dispatch.js";
+import { markNuvemshopAbandonedTryonsRecovered } from "./lib/reengagement-orders.js";
 import {
 	buildHomologacaoReadinessReport,
 	fetchStorefrontWidgetConfig,
@@ -5413,6 +5414,12 @@ async function handleApi(req, res, reqUrl) {
 							if (order) {
 								const shopKey = getCanonicalShopKey(storeId);
 								const storeUrl = normalizeStoreUrl(orderSession.store?.url || "");
+								await markNuvemshopAbandonedTryonsRecovered({
+									shopKey,
+									orderId,
+									order,
+									supabaseRequest,
+								});
 								await upsertOmafitOrderAnalytics({
 									shopDomain: shopKey,
 									order,
