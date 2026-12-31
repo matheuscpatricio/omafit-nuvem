@@ -1,3 +1,8 @@
+import {
+	captureEmailEnabledFromConfig,
+	offerEmailCaptureAfterClose,
+} from "./shared/storefrontEmailCapture";
+
 import { normalizeWidgetFontMode, resolveStorefrontWidgetFont } from "./shared/storeFont";
 import {
 	OMAFIT_LEGACY_CTA_BUTTON_ID,
@@ -1367,6 +1372,8 @@ function revealLegacyIframe(modal: HTMLElement) {
 	});
 }
 
+let legacyEmailCaptureOffer: (() => void) | null = null;
+
 function closeLegacyModal(modal: HTMLElement) {
 	if (modal.hidden || modal.classList.contains("is-closing")) return;
 	if (legacyModalCloseTimer !== null) {
@@ -1381,6 +1388,9 @@ function closeLegacyModal(modal: HTMLElement) {
 		modal.hidden = true;
 		document.body.style.overflow = "";
 		document.documentElement.style.overflow = "";
+		const offer = legacyEmailCaptureOffer;
+		legacyEmailCaptureOffer = null;
+		if (offer) offer();
 	};
 	if (prefersReduced) {
 		finish();
@@ -1409,7 +1419,26 @@ function ensureModal(widgetUrl: string, iframeContext?: WidgetIframeContext | nu
     `;
 		document.body.appendChild(modal);
 		const boundModal = modal;
-		const closeModal = () => closeLegacyModal(boundModal);
+		const closeModal = () => {
+			legacyEmailCaptureOffer = () => {
+				const ctx = lastWidgetIframeContext || iframeContext;
+				if (!ctx) return;
+				offerEmailCaptureAfterClose(
+					{
+						shopDomain: "nuvemshop/" + ctx.store.id,
+						publicId: String(ctx.publicId || ""),
+						appBaseUrl: getAppBaseUrl(),
+						productHandle: ctx.product.handle,
+						productName: ctx.product.name,
+						language: document.documentElement.lang || "pt",
+						primaryColor: ctx.config.primary_color || "#810707",
+						captureEmailEnabled: captureEmailEnabledFromConfig(ctx.config),
+					},
+					0,
+				);
+			};
+			closeLegacyModal(boundModal);
+		};
 		boundModal.addEventListener("click", (event) => {
 			if (event.target === boundModal) {
 				closeModal();

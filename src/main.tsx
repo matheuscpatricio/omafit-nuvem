@@ -7,6 +7,7 @@ import {
 	buildWidgetUrl,
 	findVariantByRecommendedSize,
 	getCurrentProduct,
+	getOmafitAppBaseUrl,
 	getProductHandle,
 	getStorefrontCtaSlot,
 	getStorefrontThemeName,
@@ -17,6 +18,11 @@ import {
 	shouldHideProductForConfig,
 	shouldUseStorefrontSdk,
 } from "./shared/nuvemshopStorefront";
+import {
+	captureEmailEnabledFromConfig,
+	closeDelayMs,
+	offerEmailCaptureAfterClose,
+} from "./shared/storefrontEmailCapture";
 import {
 	adoptShopperDeviceIdFromIframe,
 	getOrCreateShopperDeviceId,
@@ -377,6 +383,26 @@ async function renderStorefrontWidget(
 						onClick={() => {
 							activeIframe = null;
 							nube.clearSlot("modal_content");
+							const state = nube.getState();
+							const current = getCurrentProduct(nube);
+							const lang = state.store.language || "pt";
+							const localizedName =
+								current && current.name && typeof current.name === "object"
+									? String(current.name[lang] || current.name.pt || current.name.es || current.name.en || "")
+									: String(current?.name || "");
+							offerEmailCaptureAfterClose(
+								{
+									shopDomain: "nuvemshop/" + state.store.id,
+									publicId: String(bootstrap.publicId || ""),
+									appBaseUrl: getOmafitAppBaseUrl(),
+									productHandle: productHandle,
+									productName: localizedName,
+									language: lang,
+									primaryColor: config.primary_color || "#810707",
+									captureEmailEnabled: captureEmailEnabledFromConfig(bootstrap.config),
+								},
+								closeDelayMs(),
+							);
 						}}
 					>
 						Fechar
