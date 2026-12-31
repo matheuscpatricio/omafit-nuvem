@@ -28,6 +28,7 @@ import {
 	isUsableWidgetPublicId,
 	shouldBackfillWidgetKeyDomainAlias,
 } from "./lib/widget-public-id.js";
+import { withOptionalTryonDebug } from "./lib/tryon-debug.js";
 import {
 	InvalidWidgetImageError,
 	optimizeWidgetUploadImage,
@@ -4860,18 +4861,24 @@ async function handleApi(req, res, reqUrl) {
 			const payload = await response.text();
 			if (!response.ok) {
 				const parsedPayload = parseSupabaseError(payload) || {};
-				sendJson(res, response.status, {
-					...((parsedPayload && typeof parsedPayload === "object") ? parsedPayload : {}),
-					error:
-						parsedPayload?.error ||
-						parsedPayload?.message ||
-						String(payload || "Nao foi possivel processar o try-on."),
-					debug: {
-						...(tryonDebug || {}),
-						responseStatus: response.status,
-						responseBody: String(payload || "").slice(0, 500),
-					},
-				});
+				sendJson(
+					res,
+					response.status,
+					withOptionalTryonDebug(
+						{
+							...((parsedPayload && typeof parsedPayload === "object") ? parsedPayload : {}),
+							error:
+								parsedPayload?.error ||
+								parsedPayload?.message ||
+								String(payload || "Nao foi possivel processar o try-on."),
+						},
+						{
+							...(tryonDebug || {}),
+							responseStatus: response.status,
+							responseBody: String(payload || "").slice(0, 500),
+						},
+					),
+				);
 				return true;
 			}
 			const parsedPayload = parseSupabaseError(payload) || {};
@@ -4889,10 +4896,16 @@ async function handleApi(req, res, reqUrl) {
 			}
 			sendJson(res, response.status, parsedPayload);
 		} catch (error) {
-			sendJson(res, 500, {
-				error: error.message || "Nao foi possivel processar o try-on.",
-				debug: tryonDebug,
-			});
+			sendJson(
+				res,
+				500,
+				withOptionalTryonDebug(
+					{
+						error: error.message || "Nao foi possivel processar o try-on.",
+					},
+					tryonDebug,
+				),
+			);
 		}
 		return true;
 	}
