@@ -5581,6 +5581,9 @@ const handleSubmit = async (
         setStep('info');
         break;
       case 'photo':
+        formOnlySizingAfterChartRef.current = false;
+        skipFormOnlySizingPayloadRef.current = null;
+        setError('');
         setStep('calculator');
         break;
       default:
@@ -7001,7 +7004,8 @@ const handleSubmit = async (
             transition={tryonFadeUp.transition}
           >
           <SizeCalculator
-            key={`calculator-${step}-${chartGenderScope}`}
+            key={`calculator-${chartGenderScope}`}
+            initialData={sizeData}
             heroFooterCTAs={isHeroLayout}
             onComplete={(data) => {
               console.log('🎯 SizeCalculator onComplete - Dados recebidos:', data);
