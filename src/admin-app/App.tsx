@@ -761,7 +761,7 @@ function AppContent({ nexo, store }: AdminAppProps) {
 
 			{section === "try-on-marketing" ? (
 				<TryOnMarketingSection
-					collections={collections}
+					shopName={context?.store.name || context?.store.url || store.url}
 					withStoreQuery={withStoreQuery}
 					planLocked={!whatsappMarketingEnabled}
 					onUpgrade={() => setSection("billing")}
