@@ -22,6 +22,7 @@ import {
 	captureEmailEnabledFromConfig,
 	closeDelayMs,
 	offerEmailCaptureAfterClose,
+	rememberTryonSessionMessage,
 } from "./shared/storefrontEmailCapture";
 import {
 	adoptShopperDeviceIdFromIframe,
@@ -182,6 +183,7 @@ function performStorefrontCartAdd(
 
 function handleIframeMessage(nube: NubeSDK, event: IframeMessageEvent) {
 	const payload = event.value || {};
+	rememberTryonSessionMessage(payload);
 	if (payload.type === "omafit-device-id-adopt") {
 		const deviceId = String(
 			payload.deviceId || payload.omafit_device_id || "",
@@ -418,6 +420,11 @@ export function App(nube: NubeSDK) {
 	let bootToken = 0;
 	let themeRetryCount = 0;
 	installStorefrontCartGuards();
+	if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+		window.addEventListener("message", (event) => {
+			rememberTryonSessionMessage(event.data);
+		});
+	}
 	registerStorefrontSdkCartAdd((payload) =>
 		performStorefrontCartAdd(nube, payload),
 	);

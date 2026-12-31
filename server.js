@@ -4249,10 +4249,44 @@ async function handleApi(req, res, reqUrl) {
 							`widget_email_leads?shop_domain=eq.${encodeURIComponent(shop)}&email=eq.${encodeURIComponent(email)}&product_handle=eq.${encodeURIComponent(handle)}&select=id,klaviyo_status,updated_at&limit=1`,
 						);
 					},
+					async findTryonSessionById(id) {
+						return supabaseSelectFirst(
+							`tryon_sessions?id=eq.${encodeURIComponent(id)}&select=id,public_id,created_at,fashn_prediction_id&limit=1`,
+						);
+					},
+					async findTryonSessionByPrediction(predictionId) {
+						return supabaseSelectFirst(
+							`tryon_sessions?fashn_prediction_id=eq.${encodeURIComponent(predictionId)}&select=id,public_id,created_at,fashn_prediction_id&limit=1`,
+						);
+					},
+					async findLeadBySession(sessionId) {
+						try {
+							return await supabaseSelectFirst(
+								`widget_email_leads?tryon_session_id=eq.${encodeURIComponent(sessionId)}&select=id&limit=1`,
+							);
+						} catch {
+							return null;
+						}
+					},
 					async saveLead(lead) {
-						await supabaseUpsert("widget_email_leads", lead, {
-							onConflict: "shop_domain,email,product_handle",
-						});
+						try {
+							await supabaseUpsert("widget_email_leads", lead, {
+								onConflict: "shop_domain,email,product_handle",
+							});
+						} catch (error) {
+							const message = String(error?.message || "");
+							if (/tryon_session_id/i.test(message) && /column|schema cache/i.test(message)) {
+								const { tryon_session_id, ...rest } = lead;
+								await supabaseUpsert("widget_email_leads", rest, {
+									onConflict: "shop_domain,email,product_handle",
+								});
+								return;
+							}
+							if (/duplicate|unique/i.test(message)) {
+								throw Object.assign(new Error("session_used"), { code: "session_used" });
+							}
+							throw error;
+						}
 					},
 				},
 			});

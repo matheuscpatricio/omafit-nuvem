@@ -972,6 +972,7 @@ export function TryOnWidget({
   const productImagesFetchGenRef = useRef(0);
   const [currentImageIndex, setCurrentImageIndex] = useState<number>(0);
   const [predictionId, setPredictionId] = useState<string | null>(null);
+
   const [processingMessage, setProcessingMessage] = useState(t('generating'));
   // Flag que controla se a loja pode gerar o try-on (imagem) via /functions/v1/tryon.
   // Por padrão, quando a coluna/config não existir ou vier como null, consideramos true.
@@ -1014,6 +1015,22 @@ export function TryOnWidget({
   const [sessionId] = useState(() => Math.random().toString(36).substring(7));
   /** UUID em tryon_sessions (via track-footwear-tryon), alinhado ao fluxo do ShoeARWidget */
   const [analyticsSessionId, setAnalyticsSessionId] = useState<string | null>(null);
+
+  // Avisa a vitrine qual sessao do provador foi criada, para o formulario de e-mail apos o fechamento.
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.parent === window) return;
+    const sessionId = String(analyticsSessionId || '').trim();
+    const prediction = String(predictionId || '').trim();
+    if (!sessionId && !prediction) return;
+    window.parent.postMessage(
+      {
+        type: 'omafit-tryon-session',
+        tryon_session_id: sessionId || null,
+        prediction_id: prediction || null,
+      },
+      '*',
+    );
+  }, [analyticsSessionId, predictionId]);
   const [interactionCount, setInteractionCount] = useState(0);
   const [selectedColorHex, setSelectedColorHex] = useState<string>(primaryColor);
   const [isAddingToCart, setIsAddingToCart] = useState(false);

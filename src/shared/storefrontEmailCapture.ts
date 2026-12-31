@@ -74,30 +74,6 @@ export function captureEmailEnabledFromConfig(config: unknown): boolean {
 	return true;
 }
 
-function signingSecret(): string {
-	return String(
-		(typeof import.meta !== "undefined" &&
-			(import.meta.env?.VITE_OMAFIT_WIDGET_HMAC_SECRET ||
-				import.meta.env?.VITE_WIDGET_CATALOG_HMAC_SECRET)) ||
-			"",
-	).trim();
-}
-
-async function hmacSha256Hex(secret: string, message: string): Promise<string> {
-	const enc = new TextEncoder();
-	const key = await crypto.subtle.importKey(
-		"raw",
-		enc.encode(secret),
-		{ name: "HMAC", hash: "SHA-256" },
-		false,
-		["sign"],
-	);
-	const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
-	return Array.from(new Uint8Array(sig))
-		.map((b) => b.toString(16).padStart(2, "0"))
-		.join("");
-}
-
 function remember(storage: Storage, key: string) {
 	try {
 		storage.setItem(key, "1");
@@ -123,6 +99,20 @@ export function emailCaptureStorageKeys(shopDomain: string, productHandle: strin
 	};
 }
 
+type TryonSessionRef = { tryonSessionId: string; predictionId: string };
+
+let lastTryonSession: TryonSessionRef | null = null;
+
+export function rememberTryonSessionMessage(data: unknown) {
+	if (!data || typeof data !== "object") return;
+	const row = data as { type?: unknown; tryon_session_id?: unknown; prediction_id?: unknown };
+	if (row.type !== "omafit-tryon-session") return;
+	const tryonSessionId = String(row.tryon_session_id || "").trim();
+	const predictionId = String(row.prediction_id || "").trim();
+	if (!tryonSessionId && !predictionId) return;
+	lastTryonSession = { tryonSessionId, predictionId };
+}
+
 export function offerEmailCaptureAfterClose(context: EmailCaptureContext, delayMs: number) {
 	if (typeof window === "undefined" || typeof document === "undefined") return;
 	window.setTimeout(() => {
@@ -141,6 +131,7 @@ export function closeDelayMs(): number {
 async function showEmailCapture(context: EmailCaptureContext) {
 	if (!context.captureEmailEnabled) return;
 	if (!context.shopDomain || !context.publicId) return;
+	if (!lastTryonSession) return;
 	if (document.getElementById("omafit-email-capture")) return;
 	const { savedKey, dismissKey } = emailCaptureStorageKeys(context.shopDomain, context.productHandle);
 	if (remembered(window.localStorage, savedKey)) return;
@@ -246,17 +237,7 @@ async function showEmailCapture(context: EmailCaptureContext) {
 			submit.disabled = true;
 			feedback.textContent = "";
 			try {
-				const secret = signingSecret();
-				const timestamp = Math.floor(Date.now() / 1000);
 				const handle = String(context.productHandle || "").trim();
-				const canonical = [
-					`shop_domain=${context.shopDomain}`,
-					`public_id=${context.publicId}`,
-					`timestamp=${timestamp}`,
-					`email=${email.toLowerCase()}`,
-					`product_handle=${handle}`,
-				].join("|");
-				const signature = secret ? await hmacSha256Hex(secret, canonical) : "";
 				const endpoint =
 					(window as Window & { __OMAFIT_EMAIL_CAPTURE_ENDPOINT__?: string }).__OMAFIT_EMAIL_CAPTURE_ENDPOINT__ ||
 					`${context.appBaseUrl.replace(/\/$/, "")}/api/widget/email-capture`;
@@ -268,14 +249,14 @@ async function showEmailCapture(context: EmailCaptureContext) {
 					body: JSON.stringify({
 						shop_domain: context.shopDomain,
 						public_id: context.publicId,
-						timestamp,
-						signature,
 						email,
 						product_handle: handle,
 						product_title: String(context.productName || "").slice(0, 200),
 						product_url: String(window.location.href || "").split("#")[0],
 						company: trap.value || "",
 						consent: true,
+						tryon_session_id: lastTryonSession?.tryonSessionId || "",
+						prediction_id: lastTryonSession?.predictionId || "",
 					}),
 				});
 				const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };

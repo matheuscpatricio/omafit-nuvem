@@ -1,6 +1,7 @@
 import {
 	captureEmailEnabledFromConfig,
 	offerEmailCaptureAfterClose,
+	rememberTryonSessionMessage,
 } from "./shared/storefrontEmailCapture";
 
 import { normalizeWidgetFontMode, resolveStorefrontWidgetFont } from "./shared/storeFont";
@@ -810,6 +811,7 @@ function attachMessageBridge() {
 	guard.__omafitBridgeAttached = true;
 
 	window.addEventListener("message", (event) => {
+		rememberTryonSessionMessage(event.data);
 		if (event.data?.type !== "omafit-add-to-cart-request") return;
 		if (guard.__omafitSdkActive || isNubeSdkActiveOnPage()) return;
 		const requestId = String(event.data?.requestId || "").trim();
