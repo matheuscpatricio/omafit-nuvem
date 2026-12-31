@@ -14,6 +14,10 @@ import { isCategoryExcluded, mergeCategoryTokens } from "./shared/categoryExclus
 import { readStorefrontCategoryTokensFromDom } from "./shared/storefrontCategoryDom";
 import { collectLegacyProductImages } from "./shared/legacyProductImages";
 import { resolveLegacyVariantId } from "./shared/legacyVariantId";
+import {
+	readCurrentCartCountFromDom,
+	refreshNuvemshopCartCount,
+} from "./shared/nuvemshopCartCount";
 import { isNubeSdkActiveOnPage, watchNubeSdkCoexistence } from "./shared/nubeSdkDetection";
 import {
 	allowNextProductFormSubmit,
@@ -652,6 +656,24 @@ function normalizeText(value: string) {
 		.trim();
 }
 
+function productFormHasSizeOptions() {
+	const form = findProductForm();
+	if (!form) return false;
+	for (const select of Array.from(form.querySelectorAll<HTMLSelectElement>("select"))) {
+		const label = normalizeText(
+			select.getAttribute("aria-label") || select.closest("label")?.textContent || select.name || "",
+		);
+		if (label.includes("tamanho") || label.includes("size") || label.includes("talle") || label.includes("talla")) return true;
+	}
+	const variants = window.LS?.product?.variants;
+	if (Array.isArray(variants) && variants.length > 1) {
+		return variants.some((v) => Array.isArray(v?.values) && (v.values as unknown[]).length > 0);
+	}
+	return Boolean(
+		form.querySelector('[data-variant="Tamanho"], [data-variant="tamanho"], .js-product-variants-group [name*="Tamanho"]'),
+	);
+}
+
 function findProductForm() {
 	return (
 		document.querySelector<HTMLFormElement>(".js-product-form") ||
@@ -753,7 +775,20 @@ function attachMessageBridge() {
 		if (!claimStorefrontCartAdd(requestId)) return;
 		suppressProductFormSubmit();
 		const desiredSize = String(event.data?.selection?.recommended_size || "").trim();
+		const sizeConfirmed = event.data?.selection?.size_confirmed === true;
 		const sizeMatched = desiredSize ? trySelectSizeOption(desiredSize) : false;
+		if (desiredSize && !sizeMatched && (sizeConfirmed || productFormHasSizeOptions())) {
+			// O tamanho pedido não existe ou está indisponível: não adiciona o tamanho marcado na página.
+			releaseStorefrontCartAdd();
+			postCartResult(false, "Escolha um tamanho disponível antes de adicionar ao carrinho.");
+			return;
+		}
+		if (!desiredSize && sizeConfirmed) {
+			releaseStorefrontCartAdd();
+			postCartResult(false, "Escolha um tamanho antes de adicionar ao carrinho.");
+			return;
+		}
+		const cartCountBefore = readCurrentCartCountFromDom(document);
 		const form = findProductForm();
 		const beforeVariantId = getCurrentVariantId();
 
@@ -770,6 +805,7 @@ function attachMessageBridge() {
 			}
 			if (form && addProductToCartOnce(form)) {
 				releaseStorefrontCartAdd();
+				void refreshNuvemshopCartCount(window, { previousCount: cartCountBefore });
 				postCartResult(
 					true,
 					sizeMatched

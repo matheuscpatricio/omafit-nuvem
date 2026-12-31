@@ -21,6 +21,7 @@ import {
 	adoptShopperDeviceIdFromIframe,
 	getOrCreateShopperDeviceId,
 } from "./shared/shopperDeviceId";
+import { refreshNuvemshopCartCount } from "./shared/nuvemshopCartCount";
 import {
 	installStorefrontCartGuards,
 	markStorefrontSdkActive,
@@ -89,10 +90,22 @@ function performStorefrontCartAdd(
 		(payload.selection as { recommended_size?: string } | undefined)
 			?.recommended_size || "",
 	).trim();
-	const variant =
-		findVariantByRecommendedSize(product, desiredSize) ||
-		product.variants?.[0] ||
-		null;
+	const sizeConfirmed =
+		(payload.selection as { size_confirmed?: boolean } | undefined)
+			?.size_confirmed === true;
+	const matchedVariant = findVariantByRecommendedSize(product, desiredSize);
+	const productHasSizes = (product.variants?.length || 0) > 1;
+	if (!matchedVariant && (sizeConfirmed || (desiredSize && productHasSizes))) {
+		// Sem tamanho confirmado que exista no produto: não usa a primeira variante.
+		clearPendingCartState();
+		replyToIframe(
+			nube,
+			false,
+			"Escolha um tamanho disponível antes de adicionar ao carrinho.",
+		);
+		return;
+	}
+	const variant = matchedVariant || product.variants?.[0] || null;
 	if (!variant?.id) {
 		clearPendingCartState();
 		replyToIframe(
@@ -390,6 +403,11 @@ export function App(nube: NubeSDK) {
 		if (!pendingCartReply) return;
 		const reply = pendingCartReply;
 		clearPendingCartState();
+		try {
+			void refreshNuvemshopCartCount(window);
+		} catch {
+			// melhor esforço
+		}
 		reply(
 			true,
 			"Produto adicionado ao carrinho com o tamanho recomendado pelo Omafit.",
