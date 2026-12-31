@@ -14,6 +14,10 @@ import { isCategoryExcluded, mergeCategoryTokens } from "./shared/categoryExclus
 import { readStorefrontCategoryTokensFromDom } from "./shared/storefrontCategoryDom";
 import { collectLegacyProductImages } from "./shared/legacyProductImages";
 import { resolveLegacyVariantId } from "./shared/legacyVariantId";
+import {
+	readCurrentCartCountFromDom,
+	refreshNuvemshopCartCount,
+} from "./shared/nuvemshopCartCount";
 import { isNubeSdkActiveOnPage, watchNubeSdkCoexistence } from "./shared/nubeSdkDetection";
 import {
 	allowNextProductFormSubmit,
@@ -652,6 +656,60 @@ function normalizeText(value: string) {
 		.trim();
 }
 
+type OmafitBridgeLanguage = "pt" | "es" | "en";
+
+const OMAFIT_SIZE_MESSAGES: Record<OmafitBridgeLanguage, { unavailable: string; choose: string }> = {
+	pt: {
+		unavailable: "Escolha um tamanho disponível antes de adicionar ao carrinho.",
+		choose: "Escolha um tamanho antes de adicionar ao carrinho.",
+	},
+	es: {
+		unavailable: "Elige una talla disponible antes de agregar al carrito.",
+		choose: "Elige una talla antes de agregar al carrito.",
+	},
+	en: {
+		unavailable: "Choose an available size before adding to cart.",
+		choose: "Choose a size before adding to cart.",
+	},
+};
+
+/** Idioma do provador enviado no pedido; se faltar, idioma da página; padrão pt. */
+function resolveBridgeLanguage(message: unknown): OmafitBridgeLanguage {
+	const data = (message || {}) as { metadata?: { language?: unknown }; language?: unknown };
+	const candidates = [
+		data.metadata?.language,
+		data.language,
+		typeof document !== "undefined" ? document.documentElement?.lang : "",
+	];
+	for (const candidate of candidates) {
+		const lang = String(candidate || "").trim().toLowerCase().split(/[-_]/)[0];
+		if (lang === "pt" || lang === "es" || lang === "en") return lang;
+	}
+	return "pt";
+}
+
+function omafitSizeMessage(key: "unavailable" | "choose", message: unknown): string {
+	return OMAFIT_SIZE_MESSAGES[resolveBridgeLanguage(message)][key];
+}
+
+function productFormHasSizeOptions() {
+	const form = findProductForm();
+	if (!form) return false;
+	for (const select of Array.from(form.querySelectorAll<HTMLSelectElement>("select"))) {
+		const label = normalizeText(
+			select.getAttribute("aria-label") || select.closest("label")?.textContent || select.name || "",
+		);
+		if (label.includes("tamanho") || label.includes("size") || label.includes("talle") || label.includes("talla")) return true;
+	}
+	const variants = window.LS?.product?.variants;
+	if (Array.isArray(variants) && variants.length > 1) {
+		return variants.some((v) => Array.isArray(v?.values) && (v.values as unknown[]).length > 0);
+	}
+	return Boolean(
+		form.querySelector('[data-variant="Tamanho"], [data-variant="tamanho"], .js-product-variants-group [name*="Tamanho"]'),
+	);
+}
+
 function findProductForm() {
 	return (
 		document.querySelector<HTMLFormElement>(".js-product-form") ||
@@ -753,7 +811,20 @@ function attachMessageBridge() {
 		if (!claimStorefrontCartAdd(requestId)) return;
 		suppressProductFormSubmit();
 		const desiredSize = String(event.data?.selection?.recommended_size || "").trim();
+		const sizeConfirmed = event.data?.selection?.size_confirmed === true;
 		const sizeMatched = desiredSize ? trySelectSizeOption(desiredSize) : false;
+		if (desiredSize && !sizeMatched && (sizeConfirmed || productFormHasSizeOptions())) {
+			// O tamanho pedido não existe ou está indisponível: não adiciona o tamanho marcado na página.
+			releaseStorefrontCartAdd();
+			postCartResult(false, omafitSizeMessage("unavailable", event.data));
+			return;
+		}
+		if (!desiredSize && sizeConfirmed) {
+			releaseStorefrontCartAdd();
+			postCartResult(false, omafitSizeMessage("choose", event.data));
+			return;
+		}
+		const cartCountBefore = readCurrentCartCountFromDom(document);
 		const form = findProductForm();
 		const beforeVariantId = getCurrentVariantId();
 
@@ -770,6 +841,7 @@ function attachMessageBridge() {
 			}
 			if (form && addProductToCartOnce(form)) {
 				releaseStorefrontCartAdd();
+				void refreshNuvemshopCartCount(window, { previousCount: cartCountBefore });
 				postCartResult(
 					true,
 					sizeMatched
