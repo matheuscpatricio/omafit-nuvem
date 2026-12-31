@@ -14,6 +14,7 @@ import {
 	normalizeGenderScope,
 	normalizeMeasurementRefsForType,
 } from "./sizeChartModel";
+import { findSuspiciouslySmallCircumferences } from "./sizeChartMeasurementWarning";
 import {
 	Badge,
 	Banner,
@@ -282,6 +283,10 @@ export function SizeChartsSection({
 	const selectedCollectionType = getCollectionType(selectedHandle);
 	const isFootwearSelected = isFootwearCollectionType(selectedCollectionType);
 	const currentChart = getChart(selectedHandle, currentGender);
+	const smallMeasurementFindings =
+		currentChart.enabled && !isFootwearSelected
+			? findSuspiciouslySmallCircumferences([currentChart])
+			: [];
 	const selectedDisplayLabel =
 		selectedScope === "product"
 			? products[selectedProductIndex]?.title || selectedHandle || t("sizeChart.product")
@@ -690,6 +695,29 @@ export function SizeChartsSection({
 														</InlineGrid>
 													)}
 
+													{smallMeasurementFindings.length > 0 ? (
+														<Banner tone="warning" title={t("sizeChart.smallMeasureTitle")}>
+															<Text as="p" variant="bodyMd">
+																{t("sizeChart.smallMeasureBody", {
+																	details: smallMeasurementFindings
+																		.map((f) => {
+																			const measure = t(
+																				f.kind === "chest"
+																					? "sizeChart.smallMeasureChest"
+																					: f.kind === "waist"
+																						? "sizeChart.smallMeasureWaist"
+																						: "sizeChart.smallMeasureHip",
+																			);
+																			const value = String(f.value).replace(".", ",");
+																			return f.size
+																				? t("sizeChart.smallMeasureItem", { measure, value, size: f.size })
+																				: t("sizeChart.smallMeasureItemNoSize", { measure, value });
+																		})
+																		.join("; "),
+																})}
+															</Text>
+														</Banner>
+													) : null}
 													{currentChart.sizes.length === 0 ? (
 														<BlockStack gap="200" inlineAlign="center">
 															<Text as="p" variant="bodySm" tone="subdued">
