@@ -46,6 +46,7 @@ import {
   postOmafitSuggestionEvent,
   type OmafitCatalogCandidate,
 } from './utils/omafitCatalogClient';
+import { diversifyStylistCards } from './utils/diversifyStylistCards';
 import { getOmafitCatalogRuntimeConfig } from './utils/omafitEnv';
 import { pickSuggestedHandleFromUserText, userWantsTryOnGeneration } from './utils/chatTryOnIntent';
 import { productLooksLikeNonGarmentForTryOn } from './utils/nonGarmentProduct';
@@ -5293,7 +5294,19 @@ const handleSubmit = async (
             if (deduped.length >= 3) break;
           }
 
-          suggestedProductsBlock = deduped.length > 0 ? deduped : undefined;
+          const neutralCardRationale =
+            langForDisplay === 'es'
+              ? 'Buena combinación con tu look actual.'
+              : langForDisplay === 'en'
+                ? 'Pairs well with your outfit.'
+                : 'Combina bem com o seu look atual.';
+          const diversifiedCards = diversifyStylistCards(
+            deduped,
+            candidate_products,
+            (handle) => mapTokenToCard(handle, neutralCardRationale),
+            mappedFromGpt,
+          );
+          suggestedProductsBlock = diversifiedCards.length > 0 ? diversifiedCards : undefined;
         }
 
         let stylistImpressionId: string | undefined;
