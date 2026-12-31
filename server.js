@@ -22,6 +22,7 @@ import {
 } from "./lib/billing-growth-plus.js";
 import { reactivateWidgetKeyForShop } from "./lib/widget-keys.js";
 import {
+	buildTryonStatusUpstreamPath,
 	enrichJsonWidgetPublicId,
 	extractNuvemshopStoreId,
 	isUsableWidgetPublicId,
@@ -74,8 +75,8 @@ import {
 	sendWhatsappReengagement,
 	recordReengagementUnsubscribe,
 	verifyUnsubscribeToken,
-	runAutoWhatsappReengagement,
 } from "./lib/reengagement.js";
+import { handleAutoDispatchRequest } from "./lib/reengagement-dispatch.js";
 import {
 	buildHomologacaoReadinessReport,
 	fetchStorefrontWidgetConfig,
@@ -4422,35 +4423,7 @@ async function handleApi(req, res, reqUrl) {
 	}
 
 	if (pathname === "/api/reengagement/auto-dispatch" && method === "POST") {
-		const expectedSecret = String(
-			process.env.OMAFIT_REENGAGEMENT_CRON_SECRET ||
-				process.env.OMAFIT_WHATSAPP_PROXY_SECRET ||
-				"",
-		).trim();
-		if (!expectedSecret) {
-			sendJson(res, 503, { error: "cron_secret_not_configured" });
-			return true;
-		}
-		const authHeader = String(req.headers.authorization || "");
-		const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-		const provided = bearer || String(req.headers["x-omafit-cron-secret"] || "").trim();
-		const bufA = Buffer.from(provided, "utf8");
-		const bufB = Buffer.from(expectedSecret, "utf8");
-		if (!bufA.length || bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
-			sendJson(res, 401, { error: "unauthorized" });
-			return true;
-		}
-		try {
-			const payload = (await readJsonBody(req)) || {};
-			const result = await runAutoWhatsappReengagement({
-				storeKey: payload.storeKey ? String(payload.storeKey) : null,
-				limitPerShop: payload.limitPerShop ? Number(payload.limitPerShop) : 50,
-			});
-			sendJson(res, result.ok ? 200 : 500, result);
-		} catch (error) {
-			sendJson(res, 500, { error: error.message || "auto_dispatch_failed" });
-		}
-		return true;
+		return handleAutoDispatchRequest({ req, res, reqUrl, sendJson, readJsonBody });
 	}
 
 	if (pathname === "/api/reengagement" || pathname.startsWith("/api/reengagement/")) {
@@ -4944,8 +4917,19 @@ async function handleApi(req, res, reqUrl) {
 			return true;
 		}
 		try {
+			let statusPublicId = String(
+				reqUrl.searchParams.get("public_id") || reqUrl.searchParams.get("publicId") || "",
+			).trim();
+			if (!isUsableWidgetPublicId(statusPublicId)) {
+				const rawShopDomain = String(
+					reqUrl.searchParams.get("shop_domain") || reqUrl.searchParams.get("store_domain") || "",
+				).trim();
+				const storeId = extractNuvemshopStoreId(reqUrl.searchParams.get("store_id"), rawShopDomain);
+				statusPublicId =
+					(await resolveWidgetPublicId(storeId, normalizeStoreUrl(rawShopDomain))) || "";
+			}
 			const response = await supabaseFunctionRequest(
-				`tryon-status/${encodeURIComponent(predictionId)}`,
+				buildTryonStatusUpstreamPath(predictionId, statusPublicId),
 				{ method: "GET" },
 			);
 			const payload = await response.text();

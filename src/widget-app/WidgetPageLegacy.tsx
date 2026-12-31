@@ -749,7 +749,13 @@ export function WidgetPage() {
 
 	async function startPolling(predictionId: string, attempt = 0) {
 		try {
-			const response = await fetch(`/api/widget/tryon-status/${encodeURIComponent(predictionId)}`);
+			const statusParams = new URLSearchParams();
+			if (publicId) statusParams.set("public_id", publicId);
+			if (shopDomain) statusParams.set("shop_domain", shopDomain);
+			const statusQuery = statusParams.toString();
+			const response = await fetch(
+				`/api/widget/tryon-status/${encodeURIComponent(predictionId)}${statusQuery ? `?${statusQuery}` : ""}`,
+			);
 			const data = (await response.json().catch(() => ({}))) as TryOnStatusResponse;
 			if (data.status === "completed" && data.output) {
 				setResultImage(Array.isArray(data.output) ? data.output[0] : data.output);
