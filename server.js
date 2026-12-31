@@ -78,11 +78,11 @@ import {
 } from "./lib/reengagement.js";
 import { handleAutoDispatchRequest } from "./lib/reengagement-dispatch.js";
 import { markNuvemshopAbandonedTryonsRecovered } from "./lib/reengagement-orders.js";
-import { handleKlaviyoAdminRequest } from "./lib/shop-klaviyo.js";
 import {
 	buildHomologacaoReadinessReport,
 	fetchStorefrontWidgetConfig,
 } from "./lib/homologacao-readiness.js";
+import { handleKlaviyoAdminRequest } from "./lib/shop-klaviyo.js";
 import {
 	isStoreWhatsappPilotAllowed,
 	isWhatsappPilotRestrictionActive,
