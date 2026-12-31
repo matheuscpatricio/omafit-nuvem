@@ -172,6 +172,7 @@ export function TryOnMarketingSection({
 	const [recoveryItems, setRecoveryItems] = useState<RecoveryItem[]>([]);
 	const [captureEmailEnabled, setCaptureEmailEnabled] = useState(true);
 	const [captureWhatsappEnabled, setCaptureWhatsappEnabled] = useState(true);
+	const [reengEnabled, setReengEnabled] = useState(false);
 	const [whatsappAutoEnabled, setWhatsappAutoEnabled] = useState(false);
 	const [abandonmentWindowMinutes, setAbandonmentWindowMinutes] = useState<number>(60);
 	const [savingAutoToggle, setSavingAutoToggle] = useState(false);
@@ -215,6 +216,7 @@ export function TryOnMarketingSection({
 				setCaptureWhatsappEnabled(
 					(reengRes.settings?.captureWhatsappEnabled ?? reengRes.settings?.capture_whatsapp_enabled) !== false,
 				);
+				setReengEnabled(Boolean(reengRes.settings?.enabled));
 				setWhatsappAutoEnabled(
 					Boolean(reengRes.settings?.whatsappAutoEnabled ?? reengRes.settings?.whatsapp_auto_enabled),
 				);
@@ -365,6 +367,7 @@ export function TryOnMarketingSection({
 	};
 
 	const saveRecoverySettings = async (overrides: {
+		enabled?: boolean;
 		whatsappAutoEnabled?: boolean;
 		abandonmentWindowMinutes?: number;
 		captureEmailEnabled?: boolean;
@@ -373,14 +376,18 @@ export function TryOnMarketingSection({
 		emailMessage?: string;
 		whatsappMessage?: string;
 	}) => {
+		const prevEnabled = reengEnabled;
 		const prevAuto = whatsappAutoEnabled;
 		const prevWindow = abandonmentWindowMinutes;
 		const prevCaptureEmail = captureEmailEnabled;
 		const prevCaptureWhatsapp = captureWhatsappEnabled;
 		const nextAuto = overrides.whatsappAutoEnabled ?? whatsappAutoEnabled;
+		const nextEnabled =
+			overrides.enabled !== undefined ? Boolean(overrides.enabled) : nextAuto ? true : reengEnabled;
 		const nextWindowMinutes = overrides.abandonmentWindowMinutes ?? abandonmentWindowMinutes;
 		const nextCaptureEmail = overrides.captureEmailEnabled ?? captureEmailEnabled;
 		const nextCaptureWhatsapp = overrides.captureWhatsappEnabled ?? captureWhatsappEnabled;
+		setReengEnabled(nextEnabled);
 		setWhatsappAutoEnabled(nextAuto);
 		setAbandonmentWindowMinutes(nextWindowMinutes);
 		setCaptureEmailEnabled(nextCaptureEmail);
@@ -391,6 +398,7 @@ export function TryOnMarketingSection({
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
+					enabled: nextEnabled,
 					whatsappAutoEnabled: nextAuto,
 					abandonmentWindowMinutes: nextWindowMinutes,
 					captureEmailEnabled: nextCaptureEmail,
@@ -402,6 +410,7 @@ export function TryOnMarketingSection({
 			});
 			onNotice(t("tryOnMarketing.recoverySettingsSaved"));
 		} catch (error) {
+			setReengEnabled(prevEnabled);
 			setWhatsappAutoEnabled(prevAuto);
 			setAbandonmentWindowMinutes(prevWindow);
 			setCaptureEmailEnabled(prevCaptureEmail);
