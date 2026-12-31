@@ -48,6 +48,12 @@ import {
 } from './utils/omafitCatalogClient';
 import { diversifyStylistCards } from './utils/diversifyStylistCards';
 import { resolvePriorTryOnBaseUrl, wantsStylistProductSuggestions } from './utils/stylistIntent';
+import {
+  classifyLayerSlot,
+  runLayeredTryOn,
+  shouldUseLayeredTryOn,
+  type LayerGarmentInput,
+} from './utils/layeredTryOn';
 import { getOmafitCatalogRuntimeConfig } from './utils/omafitEnv';
 import { pickSuggestedHandleFromUserText, userWantsTryOnGeneration } from './utils/chatTryOnIntent';
 import { productLooksLikeNonGarmentForTryOn } from './utils/nonGarmentProduct';
@@ -1078,6 +1084,23 @@ export function TryOnWidget({
   const tryOnAlgorithmSizeRef = useRef<string | null>(null);
   /** Último output do try-on — foto da «pessoa» no próximo experimento encadeado (2.º, 3.º…). */
   const chainTryOnOutputUrlRef = useRef<string | null>(null);
+  /** Peça que está por cima no look gerado (para decidir try-on em camadas). */
+  const currentOuterLayerRef = useRef<(LayerGarmentInput & {
+    garmentUrl: string;
+    productId: string;
+    collectionType: 'upper' | 'lower' | 'full';
+  }) | null>(null);
+  /** Peça sugerida em processamento (registrada ao concluir o try-on sugerido). */
+  const pendingSuggestedGarmentRef = useRef<(LayerGarmentInput & {
+    garmentUrl: string;
+    productId: string;
+    collectionType: 'upper' | 'lower' | 'full';
+  }) | null>(null);
+  /** Try-on em camadas em andamento: segura o resultado intermediário e o loading. */
+  const layeredTryOnRef = useRef<{
+    suppressIntermediate: boolean;
+    settle: ((url: string | null) => void) | null;
+  } | null>(null);
   /** Variantes por produto após cada try-on concluído (bundle no botão de carrinho). */
   const tryOnCartLinesByProductRef = useRef<Record<string, TryOnCartLineSnapshot>>({});
   /** Snapshot do job durante polling — evita usar variáveis só definidas dentro de handleSubmit. */
@@ -3494,6 +3517,8 @@ const handleSubmit = async (
      */
     priorTryOnOutputAsPerson?: boolean;
     priorTryOnOutputUrl?: string | null;
+    /** Try-on em camadas: usa a foto original mesmo havendo resultado anterior. */
+    forceOriginalPersonPhoto?: boolean;
   }
 ) => {
   let modelFile: File | null = modelFileOverride ?? modelImage ?? null;
@@ -3503,7 +3528,9 @@ const handleSubmit = async (
     resultImage,
   );
   const usePriorTryOnOutput =
-    Boolean(tryOnOpts?.priorTryOnOutputAsPerson) && Boolean(priorTryOnUrl);
+    Boolean(tryOnOpts?.priorTryOnOutputAsPerson) &&
+    Boolean(priorTryOnUrl) &&
+    !tryOnOpts?.forceOriginalPersonPhoto;
 
   if (usePriorTryOnOutput && priorTryOnUrl) {
     invalidatePreparedModelAssets();
@@ -3517,6 +3544,11 @@ const handleSubmit = async (
           : currentLanguage === 'en'
             ? 'Could not load your last try-on image. Please try again.'
             : 'Não foi possível carregar o último resultado do try-on. Tente novamente.';
+      if (layeredTryOnRef.current?.settle) {
+        layeredTryOnRef.current.settle(null);
+        setLoading(false);
+        return;
+      }
       setError(chainErr);
       setLoading(false);
       leaveTryOnErrorStep();
@@ -3527,6 +3559,10 @@ const handleSubmit = async (
   const relaxPoseForChain = usePriorTryOnOutput;
 
   if (!modelFile || !product) {
+    if (layeredTryOnRef.current?.settle) {
+      layeredTryOnRef.current.settle(null);
+      return;
+    }
     setError(t('selectProductAndPhoto'));
     return;
   }
@@ -3540,7 +3576,7 @@ const handleSubmit = async (
     setStep('processing');
   }
   setError('');
-  setProcessingMessage(t('sendingImages'));
+  setProcessingMessage(layeredTryOnRef.current ? t('layeredTryOnLoading') : t('sendingImages'));
 
   try {
     const resolvedGarmentImageUrlRaw =
@@ -3590,6 +3626,11 @@ const handleSubmit = async (
 
     if (preparedPoseAnalysis?.validationMessage) {
       console.warn('⚠️ Foto reprovada no validador contextual:', resolvedCollectionType);
+      if (layeredTryOnRef.current?.settle) {
+        layeredTryOnRef.current.settle(null);
+        setLoading(false);
+        return;
+      }
       setError(preparedPoseAnalysis.validationMessage);
       setLoading(false);
       leaveTryOnErrorStep();
@@ -3613,6 +3654,11 @@ const handleSubmit = async (
     // 🔹 Altura/peso obrigatórios para gerar try-on; com try-on desativado só precisamos de registar sessão (track-footwear-tryon).
     if (tryOnEnabled !== false) {
       if (!sizeData || !sizeData.height || !sizeData.weight) {
+        if (layeredTryOnRef.current?.settle) {
+          layeredTryOnRef.current.settle(null);
+          setLoading(false);
+          return;
+        }
         console.error('❌ ERRO: Dados do usuário incompletos!');
         console.error('   sizeData completo:', sizeData);
         console.error('   height:', sizeData?.height);
@@ -3756,7 +3802,7 @@ const handleSubmit = async (
       return;
     }
 
-    setProcessingMessage(t('creatingTryOn'));
+    setProcessingMessage(layeredTryOnRef.current ? t('layeredTryOnLoading') : t('creatingTryOn'));
     const optimizedGarmentImageUrl = getOptimizedRemoteTryOnImageUrl(resolvedGarmentImageUrlRaw);
     const tryonStoreId = resolveTryonStoreId(effectiveShopDomain);
     const modelImageHash = await computeBlobSha256(optimizedImage.blob);
@@ -3898,6 +3944,11 @@ const handleSubmit = async (
     // Se o backend bloqueou a geração de try-on (por config da loja),
     // mantemos o fluxo funcionando sem imagem (mostra chat/cart com base no tamanho).
     if (result?.tryon_disabled === true) {
+      if (layeredTryOnRef.current?.settle) {
+        layeredTryOnRef.current.settle(null);
+        setLoading(false);
+        return;
+      }
       console.log('⚠️ Try-on desativado pelo backend. Pulando polling.');
       stylistCatalogPrefetchPromiseRef.current = null;
       await trackGarmentMediapipeSession();
@@ -3914,7 +3965,7 @@ const handleSubmit = async (
 
     if (result.success && result.fal_request_id) {
       setPredictionId(result.fal_request_id);
-      setProcessingMessage(t('generating'));
+      setProcessingMessage(layeredTryOnRef.current ? t('layeredTryOnLoading') : t('generating'));
       console.log('🚦 Iniciando polling do self-hosted:', result.fal_request_id);
 
       const bm = result.body_measurements;
@@ -4003,6 +4054,11 @@ const handleSubmit = async (
   } catch (error: any) {
     console.error('Erro no try-on:', error);
     stylistCatalogPrefetchPromiseRef.current = null;
+    if (layeredTryOnRef.current?.settle) {
+      layeredTryOnRef.current.settle(null);
+      setLoading(false);
+      return;
+    }
     setError(error.message || t('processingError'));
     leaveTryOnErrorStep();
     setLoading(false);
@@ -4010,6 +4066,11 @@ const handleSubmit = async (
 };
 
   const openFinalStepWithoutImage = () => {
+    if (layeredTryOnRef.current?.settle) {
+      layeredTryOnRef.current.settle(null);
+      setLoading(false);
+      return;
+    }
     pendingEmbedTryOnChatCompletionRef.current = false;
     clearEmbedTryOnChatLoading();
     setError('');
@@ -4096,7 +4157,50 @@ const handleSubmit = async (
             const embeddedInChat = pendingEmbedTryOnChatCompletionRef.current;
             const jobCtx = pendingTryOnPollingContextRef.current;
 
+            if (layeredTryOnRef.current?.suppressIntermediate && layeredTryOnRef.current.settle) {
+              const settleInner = layeredTryOnRef.current.settle;
+              layeredTryOnRef.current.settle = null;
+              setLoading(false);
+              settleInner(String(imageUrl || '').trim() || null);
+              return;
+            }
+            if (layeredTryOnRef.current?.settle) {
+              const settleOuter = layeredTryOnRef.current.settle;
+              layeredTryOnRef.current.settle = null;
+              settleOuter(String(imageUrl || '').trim() || null);
+            }
+
             chainTryOnOutputUrlRef.current = String(imageUrl || '').trim() || chainTryOnOutputUrlRef.current;
+
+            {
+              const snapGarmentUrl =
+                (jobCtx?.garmentDisplaySnapUrl && String(jobCtx.garmentDisplaySnapUrl).trim()) ||
+                (selectedProductImage && String(selectedProductImage).trim()) ||
+                (product?.garment_image && String(product.garment_image).trim()) ||
+                '';
+              if (!jobCtx?.isChainedSuggestedTryOn) {
+                const outerTitle = resolveDisplayProductName(
+                  jobCtx?.resolvedProductName,
+                  tryOnSubmitMetaRef.current?.productName,
+                  product?.name,
+                  localProductName,
+                  productName,
+                );
+                currentOuterLayerRef.current = {
+                  title: outerTitle,
+                  handle: (localProductHandle || productHandle || '').trim(),
+                  garmentUrl: snapGarmentUrl,
+                  productId: String(jobCtx?.resolvedProductId || product?.id || '').trim(),
+                  collectionType: localCollectionType ?? 'upper',
+                };
+              } else if (pendingSuggestedGarmentRef.current) {
+                const suggestedGarment = pendingSuggestedGarmentRef.current;
+                pendingSuggestedGarmentRef.current = null;
+                if (classifyLayerSlot(suggestedGarment) === 'outerwear') {
+                  currentOuterLayerRef.current = suggestedGarment;
+                }
+              }
+            }
 
             // Linha guardada só com recomendação real (única, ou 'entre' com tamanho final);
             // sem ela, o produto não entra no carrinho por aqui com o tamanho da página.
@@ -4321,7 +4425,7 @@ const handleSubmit = async (
         ];
 
         const messageIndex = Math.min(pollCount - 1, messages.length - 1);
-        setProcessingMessage(messages[messageIndex]);
+        setProcessingMessage(layeredTryOnRef.current ? t('layeredTryOnLoading') : messages[messageIndex]);
         scheduleNextPoll(getPollingDelayMs(pollCount, statusData.status, statusData.stage));
       } catch (error) {
         console.error('❌ Polling error:', error);
@@ -4352,6 +4456,9 @@ const handleSubmit = async (
     setSizeRecommendation(null);
     setFitFeedbackSent(null);
     chainTryOnOutputUrlRef.current = null;
+    currentOuterLayerRef.current = null;
+    pendingSuggestedGarmentRef.current = null;
+    layeredTryOnRef.current = null;
     tryOnCartLinesByProductRef.current = {};
     pendingTryOnPollingContextRef.current = null;
     setError('');
@@ -4519,6 +4626,100 @@ const handleSubmit = async (
         const garmentUrl = safeDecodeUriComponent(mainImg);
         const pid = String(product.id || '').trim();
         const pname = String(product.title || '').trim();
+        const priorBaseUrl = resolvePriorTryOnBaseUrl(chainTryOnOutputUrlRef.current, resultImage);
+        const suggestedGarment = {
+          title: pname,
+          handle: String(product.handle || h).trim(),
+          product_type: product.product_type,
+          garmentUrl,
+          productId: pid,
+          collectionType: inferredCollectionType,
+        };
+        pendingSuggestedGarmentRef.current = suggestedGarment;
+
+        const outerLayer =
+          currentOuterLayerRef.current ||
+          (anchorPdpGarmentDisplayRef.current?.imageUrl
+            ? {
+                title: anchorPdpGarmentDisplayRef.current.productName || localProductName,
+                handle: (localProductHandle || productHandle || '').trim(),
+                garmentUrl: anchorPdpGarmentDisplayRef.current.imageUrl,
+                productId: String(productId || '').trim(),
+                collectionType: (localCollectionType ?? 'upper') as 'upper' | 'lower' | 'full',
+              }
+            : null);
+
+        const layered = shouldUseLayeredTryOn({
+          currentOuter: outerLayer,
+          suggested: suggestedGarment,
+          hasPreviousResult: Boolean(priorBaseUrl),
+          hasOriginalPhoto: Boolean(modelImage),
+        });
+
+        if (layered && outerLayer?.garmentUrl && modelImage) {
+          const previousChainUrl = chainTryOnOutputUrlRef.current;
+          const outerGarment = outerLayer;
+          const submitAndWait = (
+            opts: NonNullable<Parameters<typeof handleSubmit>[1]>,
+            suppressIntermediate: boolean,
+          ) =>
+            new Promise<string | null>((resolve) => {
+              layeredTryOnRef.current = { suppressIntermediate, settle: resolve };
+              void handleSubmit(undefined, opts).catch(() => resolve(null));
+            });
+
+          window.setTimeout(() => {
+            void (async () => {
+              setTryOnLoadingInChat(true);
+              setProcessingMessage(t('layeredTryOnLoading'));
+              const outcome = await runLayeredTryOn({
+                runInner: () => {
+                  invalidatePreparedModelAssets();
+                  return submitAndWait(
+                    {
+                      embedTryOnInChat: true,
+                      overrideGarmentImageUrl: garmentUrl,
+                      overrideProductId: pid,
+                      overrideProductName: pname,
+                      overrideCollectionType: inferredCollectionType,
+                      forceOriginalPersonPhoto: true,
+                    },
+                    true,
+                  );
+                },
+                runOuter: (innerResultUrl) => {
+                  invalidatePreparedModelAssets();
+                  return submitAndWait(
+                    {
+                      embedTryOnInChat: true,
+                      overrideGarmentImageUrl: outerGarment.garmentUrl,
+                      overrideProductId: pid,
+                      overrideProductName: pname,
+                      overrideCollectionType: inferredCollectionType,
+                      priorTryOnOutputAsPerson: true,
+                      priorTryOnOutputUrl: innerResultUrl,
+                    },
+                    false,
+                  );
+                },
+              });
+              layeredTryOnRef.current = null;
+              if (!outcome.ok) {
+                chainTryOnOutputUrlRef.current = previousChainUrl;
+                pendingSuggestedGarmentRef.current = null;
+                setTryOnLoadingInChat(false);
+                setLoading(false);
+                setError('');
+                setChatMessages((prev) => [
+                  ...prev,
+                  { role: 'assistant', content: t('layeredTryOnError'), timestamp: Date.now() },
+                ]);
+              }
+            })();
+          }, 80);
+          return;
+        }
+
         window.setTimeout(() => {
           void handleSubmit(undefined, {
             embedTryOnInChat: true,
@@ -4526,8 +4727,8 @@ const handleSubmit = async (
             overrideProductId: pid,
             overrideProductName: pname,
             overrideCollectionType: inferredCollectionType,
-            priorTryOnOutputAsPerson: Boolean(resolvePriorTryOnBaseUrl(chainTryOnOutputUrlRef.current, resultImage)),
-            priorTryOnOutputUrl: resolvePriorTryOnBaseUrl(chainTryOnOutputUrlRef.current, resultImage),
+            priorTryOnOutputAsPerson: Boolean(priorBaseUrl),
+            priorTryOnOutputUrl: priorBaseUrl,
           });
         }, 80);
       } else {
