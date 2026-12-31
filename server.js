@@ -4442,9 +4442,15 @@ async function handleApi(req, res, reqUrl) {
 		}
 		try {
 			const payload = (await readJsonBody(req)) || {};
+			const dryRunQuery = String(reqUrl.searchParams.get("dry_run") || "").trim().toLowerCase();
+			const dryRun =
+				dryRunQuery === "1" ||
+				dryRunQuery === "true" ||
+				Boolean(payload.dryRun ?? payload.dry_run);
 			const result = await runAutoWhatsappReengagement({
 				storeKey: payload.storeKey ? String(payload.storeKey) : null,
 				limitPerShop: payload.limitPerShop ? Number(payload.limitPerShop) : 50,
+				dryRun,
 			});
 			sendJson(res, result.ok ? 200 : 500, result);
 		} catch (error) {
