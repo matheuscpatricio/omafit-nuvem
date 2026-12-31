@@ -22,6 +22,7 @@ import {
 	getOrCreateShopperDeviceId,
 } from "./shared/shopperDeviceId";
 import { refreshNuvemshopCartCount } from "./shared/nuvemshopCartCount";
+
 import {
 	installStorefrontCartGuards,
 	markStorefrontSdkActive,
@@ -63,6 +64,42 @@ function replyToIframe(nube: NubeSDK, ok: boolean, message: string) {
 	});
 }
 
+type OmafitBridgeLanguage = "pt" | "es" | "en";
+
+const OMAFIT_SIZE_MESSAGES: Record<OmafitBridgeLanguage, { unavailable: string; choose: string }> = {
+	pt: {
+		unavailable: "Escolha um tamanho disponível antes de adicionar ao carrinho.",
+		choose: "Escolha um tamanho antes de adicionar ao carrinho.",
+	},
+	es: {
+		unavailable: "Elige una talla disponible antes de agregar al carrito.",
+		choose: "Elige una talla antes de agregar al carrito.",
+	},
+	en: {
+		unavailable: "Choose an available size before adding to cart.",
+		choose: "Choose a size before adding to cart.",
+	},
+};
+
+/** Idioma do provador enviado no pedido; se faltar, idioma da página; padrão pt. */
+function resolveBridgeLanguage(message: unknown): OmafitBridgeLanguage {
+	const data = (message || {}) as { metadata?: { language?: unknown }; language?: unknown };
+	const candidates = [
+		data.metadata?.language,
+		data.language,
+		typeof document !== "undefined" ? document.documentElement?.lang : "",
+	];
+	for (const candidate of candidates) {
+		const lang = String(candidate || "").trim().toLowerCase().split(/[-_]/)[0];
+		if (lang === "pt" || lang === "es" || lang === "en") return lang;
+	}
+	return "pt";
+}
+
+function omafitSizeMessage(key: "unavailable" | "choose", message: unknown): string {
+	return OMAFIT_SIZE_MESSAGES[resolveBridgeLanguage(message)][key];
+}
+
 function performStorefrontCartAdd(
 	nube: NubeSDK,
 	payload: Record<string, unknown>,
@@ -101,7 +138,7 @@ function performStorefrontCartAdd(
 		replyToIframe(
 			nube,
 			false,
-			"Escolha um tamanho disponível antes de adicionar ao carrinho.",
+			omafitSizeMessage("unavailable", payload),
 		);
 		return;
 	}

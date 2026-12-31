@@ -236,6 +236,42 @@ function normalizeText(value: string) {
 	return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
 }
 
+type OmafitBridgeLanguage = "pt" | "es" | "en";
+
+const OMAFIT_SIZE_MESSAGES: Record<OmafitBridgeLanguage, { unavailable: string; choose: string }> = {
+	pt: {
+		unavailable: "Escolha um tamanho disponível antes de adicionar ao carrinho.",
+		choose: "Escolha um tamanho antes de adicionar ao carrinho.",
+	},
+	es: {
+		unavailable: "Elige una talla disponible antes de agregar al carrito.",
+		choose: "Elige una talla antes de agregar al carrito.",
+	},
+	en: {
+		unavailable: "Choose an available size before adding to cart.",
+		choose: "Choose a size before adding to cart.",
+	},
+};
+
+/** Idioma do provador enviado no pedido; se faltar, idioma da página; padrão pt. */
+function resolveBridgeLanguage(message: unknown): OmafitBridgeLanguage {
+	const data = (message || {}) as { metadata?: { language?: unknown }; language?: unknown };
+	const candidates = [
+		data.metadata?.language,
+		data.language,
+		typeof document !== "undefined" ? document.documentElement?.lang : "",
+	];
+	for (const candidate of candidates) {
+		const lang = String(candidate || "").trim().toLowerCase().split(/[-_]/)[0];
+		if (lang === "pt" || lang === "es" || lang === "en") return lang;
+	}
+	return "pt";
+}
+
+function omafitSizeMessage(key: "unavailable" | "choose", message: unknown): string {
+	return OMAFIT_SIZE_MESSAGES[resolveBridgeLanguage(message)][key];
+}
+
 function productFormHasSizeOptions() {
 	const form = findProductForm();
 	if (!form) return false;
@@ -324,12 +360,12 @@ function attachMessageBridge() {
 		if (desiredSize && !sizeMatched && (sizeConfirmed || productFormHasSizeOptions())) {
 			// O tamanho pedido não existe ou está indisponível: não adiciona o tamanho marcado na página.
 			releaseStorefrontCartAdd();
-			postCartResult(false, "Escolha um tamanho disponível antes de adicionar ao carrinho.");
+			postCartResult(false, omafitSizeMessage("unavailable", event.data));
 			return;
 		}
 		if (!desiredSize && sizeConfirmed) {
 			releaseStorefrontCartAdd();
-			postCartResult(false, "Escolha um tamanho antes de adicionar ao carrinho.");
+			postCartResult(false, omafitSizeMessage("choose", event.data));
 			return;
 		}
 		const cartCountBefore = readCurrentCartCountFromDom(document);
