@@ -21,6 +21,8 @@ import {
 	adoptShopperDeviceIdFromIframe,
 	getOrCreateShopperDeviceId,
 } from "./shared/shopperDeviceId";
+import { refreshNuvemshopCartCount } from "./shared/nuvemshopCartCount";
+
 import {
 	installStorefrontCartGuards,
 	markStorefrontSdkActive,
@@ -62,6 +64,42 @@ function replyToIframe(nube: NubeSDK, ok: boolean, message: string) {
 	});
 }
 
+type OmafitBridgeLanguage = "pt" | "es" | "en";
+
+const OMAFIT_SIZE_MESSAGES: Record<OmafitBridgeLanguage, { unavailable: string; choose: string }> = {
+	pt: {
+		unavailable: "Escolha um tamanho disponível antes de adicionar ao carrinho.",
+		choose: "Escolha um tamanho antes de adicionar ao carrinho.",
+	},
+	es: {
+		unavailable: "Elige una talla disponible antes de agregar al carrito.",
+		choose: "Elige una talla antes de agregar al carrito.",
+	},
+	en: {
+		unavailable: "Choose an available size before adding to cart.",
+		choose: "Choose a size before adding to cart.",
+	},
+};
+
+/** Idioma do provador enviado no pedido; se faltar, idioma da página; padrão pt. */
+function resolveBridgeLanguage(message: unknown): OmafitBridgeLanguage {
+	const data = (message || {}) as { metadata?: { language?: unknown }; language?: unknown };
+	const candidates = [
+		data.metadata?.language,
+		data.language,
+		typeof document !== "undefined" ? document.documentElement?.lang : "",
+	];
+	for (const candidate of candidates) {
+		const lang = String(candidate || "").trim().toLowerCase().split(/[-_]/)[0];
+		if (lang === "pt" || lang === "es" || lang === "en") return lang;
+	}
+	return "pt";
+}
+
+function omafitSizeMessage(key: "unavailable" | "choose", message: unknown): string {
+	return OMAFIT_SIZE_MESSAGES[resolveBridgeLanguage(message)][key];
+}
+
 function performStorefrontCartAdd(
 	nube: NubeSDK,
 	payload: Record<string, unknown>,
@@ -89,10 +127,22 @@ function performStorefrontCartAdd(
 		(payload.selection as { recommended_size?: string } | undefined)
 			?.recommended_size || "",
 	).trim();
-	const variant =
-		findVariantByRecommendedSize(product, desiredSize) ||
-		product.variants?.[0] ||
-		null;
+	const sizeConfirmed =
+		(payload.selection as { size_confirmed?: boolean } | undefined)
+			?.size_confirmed === true;
+	const matchedVariant = findVariantByRecommendedSize(product, desiredSize);
+	const productHasSizes = (product.variants?.length || 0) > 1;
+	if (!matchedVariant && (sizeConfirmed || (desiredSize && productHasSizes))) {
+		// Sem tamanho confirmado que exista no produto: não usa a primeira variante.
+		clearPendingCartState();
+		replyToIframe(
+			nube,
+			false,
+			omafitSizeMessage("unavailable", payload),
+		);
+		return;
+	}
+	const variant = matchedVariant || product.variants?.[0] || null;
 	if (!variant?.id) {
 		clearPendingCartState();
 		replyToIframe(
@@ -390,6 +440,11 @@ export function App(nube: NubeSDK) {
 		if (!pendingCartReply) return;
 		const reply = pendingCartReply;
 		clearPendingCartState();
+		try {
+			void refreshNuvemshopCartCount(window);
+		} catch {
+			// melhor esforço
+		}
 		reply(
 			true,
 			"Produto adicionado ao carrinho com o tamanho recomendado pelo Omafit.",

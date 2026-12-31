@@ -206,6 +206,23 @@ export function hasActiveShopperConsent(profile: ShopperProfile | null | undefin
   return Boolean(profile.consent_granted_at) && !profile.consent_revoked_at;
 }
 
+const SHOPPER_PROFILE_NOT_FOUND_TTL_MS = 30_000;
+const shopperProfileInFlight = new Map<string, Promise<ShopperProfile | null>>();
+const shopperProfileNotFoundUntil = new Map<string, number>();
+
+export function resetShopperProfileFetchCache(): void {
+  shopperProfileInFlight.clear();
+  shopperProfileNotFoundUntil.clear();
+}
+
+function getShopperProfileCacheKey(shopDomain: string, publicId: string, deviceId: string): string {
+  return `${shopDomain}|${publicId}|${deviceId}`;
+}
+
+function invalidateShopperProfileNotFound(shopDomain: string, publicId: string, deviceId: string): void {
+  shopperProfileNotFoundUntil.delete(getShopperProfileCacheKey(shopDomain, publicId, deviceId));
+}
+
 export async function fetchShopperProfile(
   config: ShopperProfileClientConfig,
 ): Promise<ShopperProfile | null> {
@@ -213,18 +230,40 @@ export async function fetchShopperProfile(
   const publicId = String(config.publicId || '').trim();
   if (!shopDomain || !publicId) return null;
   const deviceId = getOrCreateDeviceId();
+  const cacheKey = getShopperProfileCacheKey(shopDomain, publicId, deviceId);
+
+  const notFoundUntil = shopperProfileNotFoundUntil.get(cacheKey);
+  if (notFoundUntil && Date.now() < notFoundUntil) {
+    return null;
+  }
+
+  const existing = shopperProfileInFlight.get(cacheKey);
+  if (existing) return existing;
 
   const url = new URL(getSupabaseFunctionUrl('shopper-profile'));
   url.searchParams.set('shop_domain', shopDomain);
   url.searchParams.set('device_id', deviceId);
-  url.searchParams.set('public_id', config.publicId.trim());
+  url.searchParams.set('public_id', publicId);
 
-  const response = await fetch(url.toString(), { method: 'GET', headers: profileHeaders() });
-  if (response.status === 404) return null;
+  const request = (async (): Promise<ShopperProfile | null> => {
+    const response = await fetch(url.toString(), { method: 'GET', headers: profileHeaders() });
+    if (response.status === 404) {
+      shopperProfileNotFoundUntil.set(cacheKey, Date.now() + SHOPPER_PROFILE_NOT_FOUND_TTL_MS);
+      return null;
+    }
 
-  const parsed = await readHttpJsonResponse<{ profile?: ShopperProfile; error?: string }>(response);
-  if (!parsed.ok || !parsed.data?.profile) return null;
-  return parsed.data.profile;
+    const parsed = await readHttpJsonResponse<{ profile?: ShopperProfile; error?: string }>(response);
+    if (!parsed.ok || !parsed.data?.profile) return null;
+    shopperProfileNotFoundUntil.delete(cacheKey);
+    return parsed.data.profile;
+  })();
+
+  shopperProfileInFlight.set(cacheKey, request);
+  try {
+    return await request;
+  } finally {
+    shopperProfileInFlight.delete(cacheKey);
+  }
 }
 
 export async function saveShopperProfile(
@@ -233,6 +272,7 @@ export async function saveShopperProfile(
   options?: { email?: string | null; event?: ShopperProfileEventName },
 ): Promise<ShopperProfile | null> {
   const deviceId = getOrCreateDeviceId();
+  invalidateShopperProfileNotFound(normalizeShopDomain(config.shopDomain), String(config.publicId || '').trim(), deviceId);
   const response = await fetch(getSupabaseFunctionUrl('shopper-profile'), {
     method: 'PUT',
     headers: profileHeaders(),
@@ -345,6 +385,7 @@ export async function revokeShopperMarketingWhatsapp(
   config: ShopperProfileClientConfig,
 ): Promise<ShopperProfile | null> {
   const deviceId = getOrCreateDeviceId();
+  invalidateShopperProfileNotFound(shopDomain, publicId, deviceId);
   const response = await fetch(getSupabaseFunctionUrl('shopper-profile'), {
     method: 'PATCH',
     headers: profileHeaders(),
