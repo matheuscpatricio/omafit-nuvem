@@ -353,6 +353,16 @@ export function ShoeARWidget(props: ShoeARWidgetProps) {
 	const initialGptRequestedRef = useRef(false);
 	const effectiveShopDomain = String(storeDomain || "").trim();
 	const [analyticsSessionId, setAnalyticsSessionId] = useState<string | null>(null);
+
+	useEffect(() => {
+		if (typeof window === "undefined" || window.parent === window) return;
+		const sessionId = String(analyticsSessionId || "").trim();
+		if (!sessionId) return;
+		window.parent.postMessage(
+			{ type: "omafit-tryon-session", tryon_session_id: sessionId, prediction_id: null },
+			"*",
+		);
+	}, [analyticsSessionId]);
 	const [shopperAccountToken, setShopperAccountToken] = useState<string | null>(() => readOpaqueShopperToken());
 	const [verifiedShopperAccount, setVerifiedShopperAccount] = useState<ShopperSessionSummary | null>(null);
 	const [shopperAccountSkipped, setShopperAccountSkipped] = useState(false);

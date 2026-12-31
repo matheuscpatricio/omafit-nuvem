@@ -7,6 +7,7 @@ import {
 	buildWidgetUrl,
 	findVariantByRecommendedSize,
 	getCurrentProduct,
+	getOmafitAppBaseUrl,
 	getProductHandle,
 	getStorefrontCtaSlot,
 	getStorefrontThemeName,
@@ -17,6 +18,12 @@ import {
 	shouldHideProductForConfig,
 	shouldUseStorefrontSdk,
 } from "./shared/nuvemshopStorefront";
+import {
+	captureEmailEnabledFromConfig,
+	closeDelayMs,
+	offerEmailCaptureAfterClose,
+	rememberTryonSessionMessage,
+} from "./shared/storefrontEmailCapture";
 import {
 	adoptShopperDeviceIdFromIframe,
 	getOrCreateShopperDeviceId,
@@ -176,6 +183,7 @@ function performStorefrontCartAdd(
 
 function handleIframeMessage(nube: NubeSDK, event: IframeMessageEvent) {
 	const payload = event.value || {};
+	rememberTryonSessionMessage(payload);
 	if (payload.type === "omafit-device-id-adopt") {
 		const deviceId = String(
 			payload.deviceId || payload.omafit_device_id || "",
@@ -377,6 +385,26 @@ async function renderStorefrontWidget(
 						onClick={() => {
 							activeIframe = null;
 							nube.clearSlot("modal_content");
+							const state = nube.getState();
+							const current = getCurrentProduct(nube);
+							const lang = state.store.language || "pt";
+							const localizedName =
+								current && current.name && typeof current.name === "object"
+									? String(current.name[lang] || current.name.pt || current.name.es || current.name.en || "")
+									: String(current?.name || "");
+							offerEmailCaptureAfterClose(
+								{
+									shopDomain: "nuvemshop/" + state.store.id,
+									publicId: String(bootstrap.publicId || ""),
+									appBaseUrl: getOmafitAppBaseUrl(),
+									productHandle: productHandle,
+									productName: localizedName,
+									language: lang,
+									primaryColor: config.primary_color || "#810707",
+									captureEmailEnabled: captureEmailEnabledFromConfig(bootstrap.config),
+								},
+								closeDelayMs(),
+							);
 						}}
 					>
 						Fechar
@@ -392,6 +420,11 @@ export function App(nube: NubeSDK) {
 	let bootToken = 0;
 	let themeRetryCount = 0;
 	installStorefrontCartGuards();
+	if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+		window.addEventListener("message", (event) => {
+			rememberTryonSessionMessage(event.data);
+		});
+	}
 	registerStorefrontSdkCartAdd((payload) =>
 		performStorefrontCartAdd(nube, payload),
 	);

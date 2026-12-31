@@ -83,6 +83,7 @@ import {
 	fetchStorefrontWidgetConfig,
 } from "./lib/homologacao-readiness.js";
 import { handleKlaviyoAdminRequest } from "./lib/shop-klaviyo.js";
+import { handleEmailCapture } from "./lib/widget-email-capture.js";
 import {
 	isStoreWhatsappPilotAllowed,
 	isWhatsappPilotRestrictionActive,
@@ -4205,6 +4206,93 @@ async function handleApi(req, res, reqUrl) {
 			});
 		} catch (error) {
 			sendJson(res, 500, { error: error.message || "product_lookup_failed", product: null });
+		}
+		return true;
+	}
+
+	if (pathname === "/api/widget/email-capture" && method === "POST") {
+		try {
+			const payload = await readJsonBody(req);
+			const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+			const ip = forwarded || req.socket?.remoteAddress || "";
+			const result = await handleEmailCapture(payload, {
+				ip,
+				deps: {
+					async findWidgetKey(publicId) {
+						return supabaseSelectFirst(
+							`widget_keys?public_id=eq.${encodeURIComponent(publicId)}&select=public_id,shop_domain,domain,is_active&limit=1`,
+						);
+					},
+					async resolveShopForPublicId(row) {
+						const candidates = [row?.shop_domain, row?.domain].map((v) => String(v || "").trim());
+						const direct = candidates.find((v) => /^nuvemshop\/\d+$/.test(v));
+						if (direct) return direct;
+						return "";
+					},
+					async isCaptureEnabled(shop) {
+						const settings = await getReengagementSettings(shop).catch(() => null);
+						return settings?.captureEmailEnabled !== false;
+					},
+					async getConnection(shop) {
+						return supabaseSelectFirst(
+							`shop_klaviyo_connections?shop_domain=eq.${encodeURIComponent(shop)}&select=shop_domain,private_api_key,list_id,enabled&limit=1`,
+						);
+					},
+					async countRecentLeads(shop, sinceIso) {
+						const rows = await supabaseSelectAll(
+							`widget_email_leads?shop_domain=eq.${encodeURIComponent(shop)}&created_at=gte.${encodeURIComponent(sinceIso)}&select=id&limit=21`,
+						);
+						return Array.isArray(rows) ? rows.length : 0;
+					},
+					async findLead(shop, email, handle) {
+						return supabaseSelectFirst(
+							`widget_email_leads?shop_domain=eq.${encodeURIComponent(shop)}&email=eq.${encodeURIComponent(email)}&product_handle=eq.${encodeURIComponent(handle)}&select=id,klaviyo_status,updated_at&limit=1`,
+						);
+					},
+					async findTryonSessionById(id) {
+						return supabaseSelectFirst(
+							`tryon_sessions?id=eq.${encodeURIComponent(id)}&select=id,public_id,created_at,fashn_prediction_id&limit=1`,
+						);
+					},
+					async findTryonSessionByPrediction(predictionId) {
+						return supabaseSelectFirst(
+							`tryon_sessions?fashn_prediction_id=eq.${encodeURIComponent(predictionId)}&select=id,public_id,created_at,fashn_prediction_id&limit=1`,
+						);
+					},
+					async findLeadBySession(sessionId) {
+						try {
+							return await supabaseSelectFirst(
+								`widget_email_leads?tryon_session_id=eq.${encodeURIComponent(sessionId)}&select=id&limit=1`,
+							);
+						} catch {
+							return null;
+						}
+					},
+					async saveLead(lead) {
+						try {
+							await supabaseUpsert("widget_email_leads", lead, {
+								onConflict: "shop_domain,email,product_handle",
+							});
+						} catch (error) {
+							const message = String(error?.message || "");
+							if (/tryon_session_id/i.test(message) && /column|schema cache/i.test(message)) {
+								const { tryon_session_id, ...rest } = lead;
+								await supabaseUpsert("widget_email_leads", rest, {
+									onConflict: "shop_domain,email,product_handle",
+								});
+								return;
+							}
+							if (/duplicate|unique/i.test(message)) {
+								throw Object.assign(new Error("session_used"), { code: "session_used" });
+							}
+							throw error;
+						}
+					},
+				},
+			});
+			sendJson(res, result.status, result.body);
+		} catch {
+			sendJson(res, 500, { ok: false, error: "save_failed" });
 		}
 		return true;
 	}
