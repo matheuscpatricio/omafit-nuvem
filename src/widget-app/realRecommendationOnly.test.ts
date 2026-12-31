@@ -20,11 +20,25 @@ describe("provisional/default size never counts as a cart recommendation (Nuvems
 		expect(src).not.toMatch(/\|\| ['"]M['"]|\?\? ['"]M['"]/);
 	});
 
-	it("stored try-on cart lines are only kept for a high-confidence recommendation", () => {
+	it("cart decisions pass the final size stated by the recommendation text", () => {
+		const finals = src.match(/finalSize: [^,\n]+/g) || [];
+		expect(finals.length).toBeGreaterThanOrEqual(2);
+		for (const f of finals)
+			expect(f).toBe(
+				"finalSize: sizeRecommendationRef.current?.finalSize || null",
+			);
+	});
+
+	it("stored try-on cart lines are only kept for a real recommendation with a final size", () => {
 		const a = src.indexOf("const algoSize = String(");
 		expect(a).toBeGreaterThan(-1);
 		const block = src.slice(a, a + 300);
-		expect(block).toContain("sizeRecommendationRef.current?.highConfidence");
+		expect(block).toContain(
+			"sizeRecommendationRef.current?.mode === 'between'",
+		);
+		expect(block).toContain("sizeRecommendationRef.current.finalSize");
+		expect(block).not.toContain("primarySize");
+		expect(src).toContain("if (jobCtx && algoSize) {");
 		expect(block).not.toMatch(/['"]M['"]/);
 	});
 });
