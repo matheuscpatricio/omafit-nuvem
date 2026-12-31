@@ -20,6 +20,7 @@ vi.mock('../lib/supabase-client', () => ({
 }));
 
 import { TryOnWidget } from './TryOnWidget';
+import { SizeCalculator } from './SizeCalculator';
 
 describe('TryOnWidget mount, TDZ & public_id regressions', () => {
   const src = fs.readFileSync(
@@ -53,6 +54,33 @@ describe('TryOnWidget mount, TDZ & public_id regressions', () => {
 
     const validateMatches = [...src.matchAll(/public_id:\s*String\(publicIdRef\.current \|\| publicId/g)];
     expect(validateMatches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('preserves SizeCalculator fields when going back from photo step', () => {
+    expect(src).toContain('initialData={sizeData}');
+    const html = renderToStaticMarkup(
+      React.createElement(SizeCalculator, {
+        onComplete: () => {},
+        onContinueWithoutPhoto: () => {},
+        defaultGender: 'male',
+        forcedGender: 'male',
+        language: 'pt',
+        initialData: {
+          gender: 'male',
+          height: 175,
+          weight: 75,
+          bodyType: 1.0,
+          fit: 1.0,
+          bodyTypeIndex: 0,
+          fitIndex: 1,
+          ageYears: 30,
+          confirmedAdult: true,
+        },
+      }),
+    );
+    expect(html).toContain('value="175"');
+    expect(html).toContain('value="75"');
+    expect(html).not.toContain('disabled=""');
   });
 
   it('re-triggers loadSizeChart on Continuar sem foto even when gender did not change', () => {
