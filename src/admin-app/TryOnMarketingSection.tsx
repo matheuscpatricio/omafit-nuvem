@@ -21,6 +21,7 @@ import {
 	TextField,
 } from "@shopify/polaris";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { KlaviyoIntegration } from "./KlaviyoIntegration";
 import { authorizedFetch } from "./adminFetch";
 import { useI18n } from "./i18n";
 import { recoveryCopy, recoveryText } from "./recoveryCopy";
@@ -1174,7 +1175,12 @@ export function TryOnMarketingSection({
 									</BlockStack>
 								) : null}
 
-								{activeTab === "integrations" ? renderConnection(false) : null}
+								{activeTab === "integrations" ? (
+									<BlockStack gap="500">
+										{renderConnection(false)}
+										<KlaviyoIntegration withStoreQuery={withStoreQuery} />
+									</BlockStack>
+								) : null}
 							</Box>
 						</Tabs>
 					</Card>

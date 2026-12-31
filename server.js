@@ -78,6 +78,7 @@ import {
 } from "./lib/reengagement.js";
 import { handleAutoDispatchRequest } from "./lib/reengagement-dispatch.js";
 import { markNuvemshopAbandonedTryonsRecovered } from "./lib/reengagement-orders.js";
+import { handleKlaviyoAdminRequest } from "./lib/shop-klaviyo.js";
 import {
 	buildHomologacaoReadinessReport,
 	fetchStorefrontWidgetConfig,
@@ -4445,6 +4446,16 @@ async function handleApi(req, res, reqUrl) {
 			return true;
 		}
 		try {
+			if (pathname === "/api/reengagement/klaviyo" || pathname === "/api/reengagement/klaviyo/test") {
+				const result = await handleKlaviyoAdminRequest({
+					method,
+					pathname,
+					storeKey,
+					readBody: () => readJsonBody(req),
+				});
+				sendJson(res, result.status, result.body);
+				return true;
+			}
 			if (method === "GET" && (pathname === "/api/reengagement" || pathname === "/api/reengagement/state")) {
 				const periodDays = reqUrl.searchParams.get("period") || "30";
 				const statusFilter = reqUrl.searchParams.get("status") || "all";
